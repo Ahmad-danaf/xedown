@@ -38,6 +38,16 @@ SUBSTITUTIONS = {
         ('li.task-list-item > input[type="checkbox"]:checked', "background"),
         "var(--xedown-link)",
     ),
+    # Task text needs inline flow, with the checkbox in a start-side gutter.
+    ("li.task-list-item", "display"): (("li.task-list-item", "display"), "block"),
+    ("li.task-list-item", "gap"): (
+        ("li.task-list-item", "padding-inline-start"),
+        "1.5em",
+    ),
+    ('li.task-list-item > input[type="checkbox"]', "margin"): (
+        ('li.task-list-item > input[type="checkbox"]', "margin"),
+        "0",
+    ),
     # v0.1 capped every table at the container width, which meant a wide
     # table was compressed instead of scrolling inside its own wrapper.
     ("table", "width"): (("table", "width"), "auto"),
@@ -137,6 +147,10 @@ ADDITIONS = {
 # removal is the one kind of change that leaves nothing behind to compare, so
 # nothing but the reason written here records that it was intended.
 DELIBERATE_REMOVALS = {
+    ("li.task-list-item", "align-items"): "task items no longer use flex layout",
+    ('li.task-list-item > input[type="checkbox"]', "flex"): (
+        "the checkbox is positioned in the gutter instead of being a flex child"
+    ),
     ("li", "unicode-bidi"): (
         "brief 7: under `plaintext` WebKit positions a list marker from the "
         "item's own content-derived direction rather than the list's. In a "
@@ -179,8 +193,15 @@ DELIBERATE_SELECTORS = {
 # Properties v0.2 adds to a selector v0.1 already declared. Same doctrine as
 # DELIBERATE_SELECTORS, at declaration rather than selector granularity.
 DELIBERATE_DECLARATIONS = {
+    ("li.task-list-item", "position"): "anchor the checkbox to the task item",
     ('li.task-list-item > input[type="checkbox"]', "position"): (
-        "brief 5: the tick is positioned against the box"
+        "keep the checkbox out of text flow and its tick anchored to the box"
+    ),
+    ('li.task-list-item > input[type="checkbox"]', "inset-inline-start"): (
+        "put the checkbox on the leading edge in both text directions"
+    ),
+    ('li.task-list-item > input[type="checkbox"]', "inset-block-start"): (
+        "retain the original checkbox's offset from the first line"
     ),
     ('li.task-list-item > input[type="checkbox"]', "-webkit-appearance"): (
         "brief 5: drawn, not native"

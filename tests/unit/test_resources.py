@@ -286,6 +286,21 @@ def test_the_notice_bar_cannot_push_the_page_sideways(preview_css):
     assert any("overflow-wrap" in body for body in bodies)
 
 
+def test_task_list_inline_markup_stays_in_normal_flow(preview_css):
+    item_rules = _rule_bodies_for(preview_css, "li.task-list-item")
+    checkbox_rules = _rule_bodies_for(
+        preview_css, 'li.task-list-item > input[type="checkbox"]'
+    )
+    assert any(
+        "display: block" in body and "position: relative" in body for body in item_rules
+    )
+    assert any("padding-inline-start:" in body for body in item_rules)
+    assert any(
+        "position: absolute" in body and "inset-inline-start: 0" in body
+        for body in checkbox_rules
+    )
+
+
 def test_task_list_checkboxes_are_drawn_rather_than_native(preview_css):
     bodies = _rule_bodies_for(preview_css, 'li.task-list-item > input[type="checkbox"]')
     assert any("appearance" in body and "none" in body for body in bodies)

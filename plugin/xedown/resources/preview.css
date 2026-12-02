@@ -178,7 +178,12 @@ a:focus-visible {
 }
 
 ul.task-list { list-style: none; padding-inline-start: 1.2em; }
-li.task-list-item { display: flex; align-items: flex-start; gap: .55em; }
+/* Keep the text and inline markup in the same line formatting context. */
+li.task-list-item {
+  display: block;
+  position: relative;
+  padding-inline-start: 1.5em;
+}
 
 /* Drawn rather than native, so a checkbox belongs to the selected theme
    instead of to the browser. Two states, two tokens: unchecked identifies
@@ -193,11 +198,12 @@ li.task-list-item { display: flex; align-items: flex-start; gap: .55em; }
    --xedown-link on --xedown-bg below, the same gated pair at the same
    4.5:1. */
 li.task-list-item > input[type="checkbox"] {
-  margin: .45em 0 0;
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-start: .45em;
+  margin: 0;
   width: .95em;
   height: .95em;
-  flex: none;
-  position: relative;
   -webkit-appearance: none;
   appearance: none;
   background: var(--xedown-bg);

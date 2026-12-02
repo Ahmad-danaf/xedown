@@ -4,6 +4,13 @@ All notable user-facing changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Fixed
+
+- Task-list text wraps normally when it includes inline code, emphasis, or
+  links. The read-only checkbox stays on the leading side of the task.
+
 ## [1.0.0] - 2026-08-17
 
 The first stable public release, and the first public release since 0.2.0.
