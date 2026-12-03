@@ -91,6 +91,9 @@ between supported, expected, and unverified configurations.
   documents while keeping code left-to-right.
 - Adds keyboard-accessible copy buttons to code blocks and shortcuts for mode
   switching and refresh.
+- Prints the rendered document, or exports it as a PDF or a single
+  self-contained web page that keeps your theme and follows the reader's
+  light or dark setting.
 
 <p align="center">
   <img src="docs/assets/preview-light.png" width="49%" alt="xedown Repository preview in the light desktop appearance">
@@ -130,8 +133,10 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Find in the visible surface | `Ctrl+F` |
 | Zoom the preview in / out | `Ctrl+=` (or `Ctrl++`) / `Ctrl+-`, or `Ctrl`+scroll |
 | Reset the preview zoom to 100% | `Ctrl+0` |
+| Print the rendered document (while the preview is showing) | `Ctrl+P` |
 
-The mode and refresh actions also appear in xed's *View* menu.
+The mode and refresh actions also appear in xed's *View* menu; printing and
+exporting are in its *File* menu, above xed's own *Print*.
 
 ## Important limitations
 
@@ -140,6 +145,12 @@ The mode and refresh actions also appear in xed's *View* menu.
   a long paragraph, list or table the position is estimated, and a block of
   raw HTML is placed by the blocks around it. Panes do not scroll together;
   the match happens when you switch.
+- Printouts and PDFs have no page numbers or running headers.
+- An exported web page carries local images inside it. An image from the web
+  is kept as its address only when remote images are allowed for that
+  document, and then whoever opens the file loads it from its host;
+  otherwise the file shows the same "not loaded" placeholder as the preview.
+  Links to other local files stay relative, as you wrote them.
 - Rendering runs on xed's main thread. Large-document guards reduce automatic
   work, but a requested render can still pause the editor.
 - Preview can follow a disk change while xed's source buffer waits for you to

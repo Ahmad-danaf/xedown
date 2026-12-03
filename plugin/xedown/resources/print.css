@@ -1,0 +1,142 @@
+/* Paper. Every rule here is inside `@media print`, so a page on screen
+   never sees any of it; it applies when xedown prints or exports a PDF, and
+   when someone prints an exported HTML file from their own browser.
+
+   The theme keeps its typography, its accent and its code tint: a Document
+   printout should still look like Document. What changes is what paper
+   needs. White paper instead of the theme's page colour, a measure set by
+   the page rather than the window, a type size set in points, and no
+   interface: copy buttons, long-line fades, search marks and the notice bar
+   are things you use, not things you read.
+
+   Page margins come from the print job's own page setup (see exporter.py),
+   not from `@page`, so the margins and the paper size are decided in one
+   place. */
+
+@media print {
+  :root {
+    --xedown-text-size: 10.5pt;
+    --xedown-bg: #ffffff;
+  }
+
+  html, body {
+    background: #ffffff !important;
+  }
+
+  body {
+    margin: 0;
+  }
+
+  .xedown-document {
+    max-width: none;
+    margin: 0;
+    padding: 0;
+  }
+
+  /* Tints that carry meaning -- code, quotations, table headers -- are kept
+     rather than dropped to save ink: without them a code block is just a
+     paragraph in another font. */
+  pre, code, kbd, th, blockquote, .xedown-image-error, .xedown-image-alt,
+  li.task-list-item > input[type="checkbox"] {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* --- interface, which is not content --------------------------------- */
+
+  .xedown-copy,
+  .xedown-code-hint,
+  .xedown-notice {
+    display: none !important;
+  }
+  .xedown-code-block::before,
+  .xedown-code-block::after {
+    display: none !important;
+  }
+  mark.xedown-match,
+  mark.xedown-match-current {
+    background: none !important;
+    color: inherit !important;
+    outline: none !important;
+  }
+
+  /* --- nothing is ever cut off at the edge of the paper ----------------- */
+
+  pre {
+    overflow: visible !important;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+  /* `!important` rather than a `.hljs` selector: it beats the highlight
+     sheet's own rule without becoming the page's last `pre code.hljs`,
+     which is preview.css's to be (test_renderer pins it). */
+  pre code {
+    white-space: pre-wrap !important;
+    overflow-wrap: anywhere;
+  }
+  .xedown-wrapped > pre { padding-bottom: revert; }
+
+  .xedown-table-scroll { overflow: visible !important; }
+  table {
+    width: 100%;
+    min-width: 0 !important;
+  }
+  /* `anywhere` lets a long identifier in a cell break rather than push the
+     table off the paper -- but it also lets a column shrink to one letter,
+     so a cell keeps a floor. A header is a word or two and never breaks
+     inside one. */
+  th, td { min-width: 8ch !important; }
+  td { overflow-wrap: anywhere; }
+  th { overflow-wrap: normal; }
+
+  img {
+    max-width: 100% !important;
+    max-height: 22cm;
+  }
+
+  /* --- where the pages break -------------------------------------------- */
+
+  h1, h2, h3, h4, h5, h6 {
+    break-after: avoid-page;
+    page-break-after: avoid;
+    break-inside: avoid;
+  }
+  /* WebKit does not honour `break-after: avoid`, so a heading is left alone
+     at the foot of a page whenever what follows is too tall to share it.
+     The heading reserves room for a few lines beneath itself instead: the
+     reservation cannot be split from the heading, and its negative margin
+     hands the space straight back, so it moves nothing on the page -- it
+     only means a heading with less than that room left goes to the next
+     sheet with its section. */
+  h1::after, h2::after, h3::after, h4::after, h5::after, h6::after {
+    content: "";
+    display: block;
+    height: 6em;
+    margin-bottom: -6em;
+  }
+  p, li, dd, blockquote {
+    orphans: 3;
+    widows: 3;
+  }
+  pre, blockquote, img, tr, figure, .xedown-image-error, .xedown-image-alt,
+  li.task-list-item {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+  thead { display: table-header-group; }
+
+  /* --- links ------------------------------------------------------------- */
+
+  /* Paper cannot be clicked, so a link that leaves the document shows where
+     it goes. preview.js adds the address only when printing, and only when
+     the link's own text is not already the address. */
+  .xedown-print-url {
+    color: var(--xedown-muted);
+    font-size: .82em;
+    overflow-wrap: anywhere;
+    text-decoration: none;
+  }
+
+  details > summary { list-style: none; }
+  details > summary::-webkit-details-marker { display: none; }
+}

@@ -26,12 +26,12 @@ except (ImportError, ValueError) as exc:  # pragma: no cover - host-only path
 if _HOST_AVAILABLE:
     from gi.repository import Gdk, GLib, GObject, Gtk, PeasGtk, Xed
 
-    from . import shortcuts
+    from . import exporter, shortcuts
     from .controller import TabController
     from .document_state import Mode
     from .prefswindow import SettingsPanel, SettingsWindow
 
-    MENU_PATH = "/MenuBar/ViewMenu/ViewOps_1"
+    MENU_PATH = shortcuts.VIEW_MENU
     _CONTROLLER_ATTRIBUTE = "_xedown_controller"
 
     def _deactivate_view(view):
@@ -93,6 +93,9 @@ if _HOST_AVAILABLE:
                 shortcuts.MARKDOWN_MODE: self.show_markdown,
                 shortcuts.REFRESH: self.refresh_preview,
                 shortcuts.SETTINGS: self.open_settings,
+                shortcuts.PRINT: self.print_document,
+                shortcuts.EXPORT_PDF: self.export_pdf,
+                shortcuts.EXPORT_HTML: self.export_html,
             }
             self._action_group.add_actions(
                 [
@@ -109,12 +112,12 @@ if _HOST_AVAILABLE:
             )
             manager.insert_action_group(self._action_group)
             self._ui_id = manager.new_merge_id()
-            # One merge id for all four, so do_deactivate takes them out the
-            # same way it always did -- together.
+            # One merge id for every item, in both menus, so do_deactivate
+            # takes them out the same way it always did -- together.
             for action in shortcuts.ACTIONS:
                 manager.add_ui(
                     self._ui_id,
-                    MENU_PATH,
+                    action.menu_path,
                     action.name,
                     action.name,
                     Gtk.UIManagerItemType.MENUITEM,
@@ -300,6 +303,8 @@ if _HOST_AVAILABLE:
                 controller.zoom_by(-1)
             elif action is shortcuts.KeyAction.ZOOM_RESET:
                 controller.reset_zoom()
+            elif action is shortcuts.KeyAction.PRINT:
+                controller.export(exporter.PRINT)
             else:
                 controller.close_search()
             return True
@@ -326,6 +331,21 @@ if _HOST_AVAILABLE:
             controller = self._markdown_controller()
             if controller is not None:
                 controller.set_mode(Mode.SOURCE)
+
+        def print_document(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.export(exporter.PRINT)
+
+        def export_pdf(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.export(exporter.PDF)
+
+        def export_html(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.export(exporter.HTML)
 
         def refresh_preview(self, *_args):
             controller = self._markdown_controller()

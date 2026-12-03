@@ -8,6 +8,22 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Print and export. *File → Print Rendered Markdown…* prints the document as
+  the preview renders it (<kbd>Ctrl</kbd>+<kbd>P</kbd> does the same while the
+  preview is showing; in Markdown mode it stays xed's own source printout).
+  *File → Export as PDF…* and *Export as HTML…* save it beside the document
+  under its own name. Paper keeps your theme's type, accent and code colours
+  on white, in its light variant whatever the desktop appearance, with no
+  copy buttons or other interface; long code lines and wide tables wrap
+  instead of being cut off, headings stay with the text they introduce, and
+  a link that leaves the document prints its address after its text. A PDF
+  gets the document's first heading as its title. An exported web page is a
+  single file with no script in it: local images are carried inside it,
+  syntax colours are already applied, links to neighbouring files stay
+  relative, nothing names a path on your machine, and it follows the
+  reader's light or dark setting with the theme's own dark palette. A web
+  image is kept only if remote images are allowed for the document. A bar under the mode bar
+  says when the file is saved, with **Open** and **Show in Folder**.
 - Switching modes keeps your place. Reading the preview, spotting a typo and
   pressing <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> opens the source at
   the same paragraph, and switching back opens the preview where you were in

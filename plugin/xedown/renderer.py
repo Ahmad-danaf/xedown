@@ -3,11 +3,14 @@
 import html
 import json
 import secrets
+import urllib.parse
 
 from . import (
     direction,
     errors,
+    export,
     images,
+    links,
     remoteimages,
     settings,
     stylesheets,
@@ -16,7 +19,16 @@ from . import (
 )
 from .links import resolve_to_uri
 from .mdext import make_extensions
-from .sanitizer import RemoteImage, sanitize
+from .sanitizer import ImagePlaceholder, RemoteImage, sanitize
+
+# What a page is for. A preview is interactive; a print page is the same
+# document with no interface, for a print job; an export page is never
+# shown, only read back for its highlighted code when an HTML file is built.
+# preview.js reads this from the page config and decorates to suit.
+PURPOSE_PREVIEW = "preview"
+PURPOSE_PRINT = "print"
+PURPOSE_EXPORT = "export"
+PURPOSES = (PURPOSE_PREVIEW, PURPOSE_PRINT, PURPOSE_EXPORT)
 
 CONTENT_ELEMENT_ID = "xedown-content"
 
@@ -69,7 +81,7 @@ _DOCUMENT = """<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="{csp}">
-<style nonce="{nonce}">
+{title}<style nonce="{nonce}">
 {stylesheet}
 </style>
 </head>
@@ -117,8 +129,26 @@ def render_fragment(
     image_display=images.DISPLAY_PLACEHOLDER,
     fetch_remote=False,
     stats=None,
+    for_export=False,
+    portable=False,
 ):
     """Convert Markdown to sanitized body HTML with absolute URIs.
+
+    `portable` is for a page that may be read somewhere else -- a printout,
+    a PDF: an image that cannot be shown is named by the reference the
+    author wrote, not by its full path on this machine. `for_export`
+    implies it.
+
+    `for_export` is for a file that leaves this machine, so nothing in it
+    may name a path on this one. A local image is carried inside it as a
+    `data:` URI, and one that cannot be carried says so in its alt text. A
+    relative link stays exactly as the author wrote it -- beside the
+    exported file it still points at the same neighbour -- while a link to
+    an absolute local path loses its target and keeps its text. A web image
+    keeps its own `https:` address only when `fetch_remote` says this tab
+    may load remote images; otherwise it is the same "not loaded"
+    placeholder the preview shows, because whoever opens the file would
+    load it from its host. Nothing is fetched either way.
 
     URI resolution happens inside the sanitizer's single structural pass.
     `resolve_uri` makes a relative href absolute; images go through
@@ -138,9 +168,13 @@ def render_fragment(
     def resolve(_attribute_name, value):
         if value.startswith("#"):
             return value
+        if for_export:
+            return _export_link(value)
         return resolve_to_uri(value, base_dir)
 
     def on_image(reference, alt):
+        if for_export:
+            return _export_image(reference, alt, base_dir, display, fetch_remote)
         decision = images.classify_image(reference, base_dir, fetch_remote=fetch_remote)
         if stats is not None:
             stats.record(decision)
@@ -148,11 +182,45 @@ def render_fragment(
             return decision.uri
         if decision.status == images.FETCH:
             return RemoteImage(decision.uri)
+        if portable:
+            decision.path = None
         return images.placeholder_for(decision, alt, display)
 
     body = sanitize(raw, resolve_uri=resolve, on_image=on_image)
     _note_rendered(stats, True)
     return body
+
+
+def _export_link(value):
+    """A link's target in an exported file, or None to keep only its text."""
+    try:
+        scheme = urllib.parse.urlparse(value).scheme.lower()
+    except ValueError:
+        return None
+    if scheme in links.REMOTE_SCHEMES:
+        return value
+    if not scheme and not value.startswith(("/", "\\", "~")):
+        return value
+    return None
+
+
+def _export_image(reference, alt, base_dir, display, remote_allowed):
+    decision = images.classify_image(reference, base_dir, fetch_remote=False)
+    if decision.status == images.OK:
+        if decision.path is None:
+            return decision.uri  # already a data: URI in the document
+        embedded = export.embed_image(decision.path)
+        if embedded is not None:
+            return embedded
+        name = alt or decision.path.rsplit("/", 1)[-1]
+        return ImagePlaceholder("alt", f"{name} (image not included)")
+    if decision.status == images.REMOTE_BLOCKED and remote_allowed:
+        return reference
+    # See `portable`: the preview names a missing file by its full path,
+    # which helps the reader at this desk and tells a recipient where this
+    # one keeps it.
+    decision.path = None
+    return images.placeholder_for(decision, alt, display)
 
 
 def render_document(
@@ -168,8 +236,17 @@ def render_document(
     lang=None,
     fetch_remote=False,
     stats=None,
+    purpose=PURPOSE_PREVIEW,
+    document_path=None,
 ):
     """Build the complete preview page. Never raises — failures become a page.
+
+    `purpose` is one of `PURPOSES`. Print and export pages carry no copy
+    buttons. An export page is only read back for its highlighting, so its
+    images stay ordinary references; `export.build_html` renders the file's
+    own body, with its images carried inside it. A print page carries a
+    `<title>` -- the first heading, else the name of `document_path` -- which
+    is what a PDF records as its title and a print queue shows as the job.
 
     `style` is a `stylesheets.PreviewStyle`; `None` means every default. An
     unknown theme identifier, or a theme whose stylesheet cannot be read,
@@ -209,6 +286,10 @@ def render_document(
     copy_buttons, _ = settings.by_name(settings.CODE_COPY_BUTTONS).coerce(
         code_copy_buttons
     )
+    if purpose not in PURPOSES:
+        purpose = PURPOSE_PREVIEW
+    if purpose != PURPOSE_PREVIEW:
+        copy_buttons = False
     # Before the try, because both except branches need it. The document's
     # own direction is resolved inside, since it reads the text.
     ui = direction.coerce_ui(ui_direction)
@@ -220,6 +301,7 @@ def render_document(
             image_display=display,
             fetch_remote=fetch_remote,
             stats=stats,
+            portable=purpose != PURPOSE_PREVIEW,
         )
         stylesheet, theme_identifier = stylesheets.assemble(style, dark=dark)
         preview_js = vendoring.read_resource("preview.js")
@@ -276,8 +358,14 @@ def render_document(
     if isinstance(lang, str) and lang.strip():
         lang_attribute = f' lang="{html.escape(lang.strip(), quote=True)}"'
 
+    title = ""
+    if purpose != PURPOSE_PREVIEW:
+        name = export.document_title(body, document_path)
+        title = f"<title>{html.escape(name, quote=False)}</title>\n"
+
     return _DOCUMENT.format(
         csp=_csp(token, fetch_remote),
+        title=title,
         nonce=token,
         appearance="dark" if dark else "light",
         theme=theme_identifier,
@@ -285,7 +373,9 @@ def render_document(
         notice=notice,
         body=body,
         stylesheet=stylesheet,
-        config=json.dumps({"codeCopy": copy_buttons, "imageFallback": display}),
+        config=json.dumps(
+            {"codeCopy": copy_buttons, "imageFallback": display, "purpose": purpose}
+        ),
         preview_js=preview_js,
         highlight_js=highlight_js,
         ui_direction=ui,

@@ -15,6 +15,8 @@ from . import (
     direction,
     diskstate,
     errors,
+    export,
+    exporter,
     images,
     imagescheme,
     modestore,
@@ -118,6 +120,14 @@ class TabController:
         self._stylesheet_token = None
         self._info_bar = None
         self._info_bar_action = None
+        # Printing and exporting: the page and print job in flight, at most
+        # one of each per tab, and the bar under the mode bar that reports
+        # them. The bar is this controller's own rather than xed's tab slot,
+        # so it can never replace a "changed on disk" warning.
+        self._paper_page = None
+        self._print_job = None
+        self._export_notice = None
+        self._export_working_id = None
         # The external-change bar specifically, when it is the one in the
         # tab's single slot. Tracked apart from `_info_bar` so that retiring
         # it can never destroy a link-error bar showing in its place.
@@ -214,6 +224,10 @@ class TabController:
             self.appearance_watcher = None
 
         self._dismiss_info_bar()
+        self._end_export()
+        if self._export_notice is not None:
+            self._export_notice.destroy_notice()
+            self._export_notice = None
 
         if self.frame is not None:
             self.frame.set_no_show_all(False)
@@ -1130,6 +1144,205 @@ class TabController:
         """The document's own encoding name, or None if xed has not set one."""
         encoding = self.document.get_encoding()
         return encoding.get_charset() if encoding is not None else None
+
+    # --- printing and exporting ----------------------------------------------
+
+    @property
+    def is_exporting(self):
+        return self._paper_page is not None or self._print_job is not None
+
+    def export(self, kind):
+        """Print the rendered document, or save it as a PDF or a web page.
+
+        `kind` is `exporter.PRINT`, `exporter.PDF` or `exporter.HTML`. Works
+        from either mode: what is printed is the document, not the pane.
+        """
+        if not self._built or not self.is_markdown:
+            return
+        notice = self._ensure_export_notice()
+        if self.is_exporting:
+            notice.failed(
+                "Already printing or exporting this document. Try again when it finishes."
+            )
+            return
+        text = self._render_text()
+        document_path = self._document_path()
+        base_dir = self._base_dir()
+        parent = self.view.get_toplevel()
+        parent = parent if isinstance(parent, Gtk.Window) else None
+
+        destination = None
+        if kind in (exporter.PDF, exporter.HTML):
+            title = None
+            if document_path is None:
+                title = export.document_title(renderer.render_fragment(text), None)
+            destination = exporter.choose_destination(
+                parent, kind, document_path, title
+            )
+            if destination is None:
+                return
+
+        stats = images.RenderStats()
+        purpose = (
+            renderer.PURPOSE_EXPORT if kind == exporter.HTML else renderer.PURPOSE_PRINT
+        )
+        html = renderer.render_document(
+            text,
+            base_dir=base_dir,
+            dark=False,
+            style=self._style,
+            image_display=self._image_display,
+            text_direction=self._text_direction,
+            ui_direction=self._ui_direction,
+            lang=self._page_language(),
+            # Paper shows what the preview is allowed to show. An exported
+            # file never fetches: its web images keep their own addresses.
+            fetch_remote=self._fetch_remote() if kind != exporter.HTML else False,
+            stats=stats,
+            purpose=purpose,
+            document_path=document_path,
+        )
+        if not stats.rendered:
+            # `render_document` never raises: it returned an error page,
+            # which must not become the reader's printout or PDF.
+            notice.failed(
+                "This document could not be rendered, so nothing was "
+                + ("printed." if kind == exporter.PRINT else "exported.")
+            )
+            return
+
+        self._export_working_id = GLib.timeout_add(300, self._show_export_working, kind)
+        self._paper_page = exporter.PaperPage(
+            html,
+            ("file://" + base_dir + "/") if base_dir else None,
+            lambda page: self._on_paper_ready(page, kind, text, destination, parent),
+            lambda message: self._finish_export(kind, destination, message),
+        )
+
+    def _ensure_export_notice(self):
+        if self._export_notice is None:
+            self._export_notice = exporter.ExportNotice()
+            self.tab.pack_start(self._export_notice, False, False, 0)
+        # Directly under the mode bar, wherever xed has put its own bars.
+        children = self.tab.get_children()
+        if self.modebar in children:
+            self.tab.reorder_child(
+                self._export_notice, children.index(self.modebar) + 1
+            )
+        return self._export_notice
+
+    def _show_export_working(self, kind):
+        self._export_working_id = None
+        if self._export_notice is not None and self.is_exporting:
+            self._export_notice.working(
+                {
+                    exporter.PRINT: "Preparing the document for printing…",
+                    exporter.PDF: "Saving as PDF…",
+                    exporter.HTML: "Saving as a web page…",
+                }[kind]
+            )
+        return False
+
+    def _on_paper_ready(self, page, kind, text, destination, parent):
+        if page is not self._paper_page:
+            return
+        if kind == exporter.HTML:
+            page.read_highlighted_code(
+                lambda highlighted: self._write_html(text, destination, highlighted)
+            )
+            return
+        temporary = (
+            export.temporary_sibling(destination) if kind == exporter.PDF else None
+        )
+        job = exporter.PrintJob(
+            page,
+            lambda error: self._on_print_done(job, kind, destination, temporary, error),
+        )
+        # Kept on the job, so a tab closed mid-export still removes it.
+        job.temporary = temporary
+        self._print_job = job
+        if kind == exporter.PDF:
+            job.print_to_pdf(temporary)
+        else:
+            # Modal: the dialog runs its own loop and returns once the reader
+            # has chosen; the printing itself carries on asynchronously.
+            self._cancel_export_working()
+            if self._export_notice is not None:
+                self._export_notice.dismiss()
+            job.run_dialog(parent)
+
+    def _on_print_done(self, job, kind, destination, temporary, error):
+        if job is not self._print_job:
+            return
+        if kind == exporter.PDF and error is None:
+            try:
+                os.replace(temporary, destination)
+                job.temporary = None
+            except OSError as exc:
+                error = exc.strerror or str(exc)
+        if kind == exporter.PRINT and job.cancelled:
+            self._end_export()
+            return
+        self._finish_export(kind, destination, error)
+
+    def _write_html(self, text, destination, highlighted):
+        if self._paper_page is None:
+            return
+        error = None
+        try:
+            page = export.build_html(
+                text,
+                base_dir=self._base_dir(),
+                document_path=self._document_path(),
+                highlighted=highlighted,
+                style=self._style,
+                text_direction=self._text_direction,
+                ui_direction=self._ui_direction,
+                lang=self._page_language(),
+                remote_images=self._fetch_remote(),
+            )
+            export.write_text_atomically(destination, page)
+        except OSError as exc:
+            error = exc.strerror or str(exc)
+        except Exception as exc:  # noqa: BLE001 - reported, never swallowed
+            error = str(exc) or type(exc).__name__
+        self._finish_export(exporter.HTML, destination, error)
+
+    def _finish_export(self, kind, destination, error):
+        self._end_export()
+        notice = self._export_notice
+        if notice is None:
+            return
+        if error is not None:
+            if kind == exporter.PRINT:
+                notice.failed(f"Could not print this document: {error}")
+            else:
+                name = os.path.basename(destination)
+                notice.failed(f"Could not save “{name}”: {error}")
+        elif kind == exporter.PRINT:
+            notice.printed("Sent to the printer.")
+        else:
+            notice.succeeded(destination)
+
+    def _cancel_export_working(self):
+        if self._export_working_id is not None:
+            GLib.source_remove(self._export_working_id)
+            self._export_working_id = None
+
+    def _end_export(self):
+        """Let go of the page and job in flight, if any. Safe to repeat."""
+        self._cancel_export_working()
+        job, self._print_job = self._print_job, None
+        if job is not None:
+            job.dispose()
+            if job.temporary is not None:
+                try:
+                    os.unlink(job.temporary)
+                except OSError:
+                    pass
+        page, self._paper_page = self._paper_page, None
+        if page is not None:
+            page.destroy()
 
     def _page_language(self):
         """The desktop's language as a BCP-47 tag, or None.

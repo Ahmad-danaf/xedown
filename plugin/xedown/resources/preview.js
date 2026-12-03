@@ -4,7 +4,11 @@
 
   var CONTENT_ID = "xedown-content";
 
-  var DEFAULT_CONFIG = { codeCopy: true, imageFallback: "placeholder" };
+  var DEFAULT_CONFIG = {
+    codeCopy: true,
+    imageFallback: "placeholder",
+    purpose: "preview"
+  };
   var MAX_COPY_CHARS = 1048576;
   var COPY_ANSWER_MS = 1500;
   var COPY_REVERT_MS = 1500;
@@ -20,13 +24,17 @@
   function readConfig() {
     var merged = {
       codeCopy: DEFAULT_CONFIG.codeCopy,
-      imageFallback: DEFAULT_CONFIG.imageFallback
+      imageFallback: DEFAULT_CONFIG.imageFallback,
+      purpose: DEFAULT_CONFIG.purpose
     };
     try {
       var supplied = window.xedownConfig || {};
       if (typeof supplied.codeCopy === "boolean") { merged.codeCopy = supplied.codeCopy; }
       if (typeof supplied.imageFallback === "string") {
         merged.imageFallback = supplied.imageFallback;
+      }
+      if (supplied.purpose === "print" || supplied.purpose === "export") {
+        merged.purpose = supplied.purpose;
       }
     } catch (e) {
       /* A page rendered without a config block still works. */
@@ -939,7 +947,59 @@
     root.normalize();
   }
 
+  /* Paper cannot be clicked, so a printed link that leaves the document says
+     where it goes, after its text and in the muted colour (print.css). Not
+     when the text already is the address, and never for an in-page anchor,
+     whose target is on the same sheets. */
+  function annotateLinksForPrint(root) {
+    var links = root.querySelectorAll("a[href]");
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      var href = link.getAttribute("href") || "";
+      if (!/^(https?|mailto):/i.test(href)) { continue; }
+      if (link.closest("sup, .footnote")) { continue; }
+      var shown = href.replace(/^mailto:/i, "");
+      var text = (link.textContent || "").trim();
+      var bare = shown.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+      if (text === shown || text === href || text === bare) { continue; }
+      var note = document.createElement("span");
+      note.className = "xedown-print-url";
+      note.textContent = " (" + bare + ")";
+      link.insertAdjacentElement("afterend", note);
+    }
+  }
+
+  /* The highlighted markup of every `pre > code` block, in document order,
+     or null for a block the highlighter left alone. The export reads this
+     and nothing else back out of the page: everything around it is the
+     host's own sanitized render, and each fragment is sanitized again. */
+  function highlightedCode() {
+    var root = content() || document.body;
+    var blocks = root.querySelectorAll("pre > code");
+    var out = [];
+    for (var i = 0; i < blocks.length; i++) {
+      out.push(blocks[i].classList.contains("hljs") ? blocks[i].innerHTML : null);
+    }
+    return JSON.stringify(out);
+  }
+
+  /* A page for paper or for an exported file is never interacted with: no
+     copy buttons, no long-line controls, nothing to capture for copying. An
+     export page is read back and never shown, so only its highlighting
+     matters. */
+  function decorateForPaper(root) {
+    highlight(root);
+    if (config.purpose === "print") {
+      watchImages(root);
+      annotateLinksForPrint(root);
+    }
+  }
+
   function decorate(root) {
+    if (config.purpose !== "preview") {
+      decorateForPaper(root);
+      return;
+    }
     /* Before highlight(): what gets copied is what the author wrote, not
        what the highlighter left behind. */
     captureSources(root);
@@ -1178,7 +1238,8 @@
     setSearchIndex: setSearchIndex,
     clearSearch: clearSearch,
     setImageMessage: setImageMessage,
-    setWrapped: setWrapped
+    setWrapped: setWrapped,
+    highlightedCode: highlightedCode
   };
 
   if (document.readyState === "loading") {

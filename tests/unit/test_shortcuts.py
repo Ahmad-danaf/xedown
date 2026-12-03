@@ -13,6 +13,10 @@ def test_every_action_exists_with_its_designed_accelerator():
         shortcuts.REFRESH: "<Ctrl><Shift>R",
         # No accelerator on purpose -- see shortcuts.SETTINGS's Action entry.
         shortcuts.SETTINGS: None,
+        # Ctrl+P is routed, not bound -- see test_ctrl_p_prints_the_preview.
+        shortcuts.PRINT: None,
+        shortcuts.EXPORT_PDF: None,
+        shortcuts.EXPORT_HTML: None,
     }
 
 
@@ -29,6 +33,9 @@ def test_the_digit_actions_carry_a_shifted_symbol_alias():
         shortcuts.MARKDOWN_MODE: ("<Ctrl><Shift>at",),
         shortcuts.REFRESH: (),
         shortcuts.SETTINGS: (),
+        shortcuts.PRINT: (),
+        shortcuts.EXPORT_PDF: (),
+        shortcuts.EXPORT_HTML: (),
     }
 
 
@@ -86,6 +93,44 @@ def test_every_other_action_still_requires_a_markdown_document():
     for action in shortcuts.ACTIONS:
         if action.name != shortcuts.SETTINGS:
             assert action.requires_markdown
+
+
+def test_printing_and_exporting_live_in_the_file_menu():
+    placed = {a.name: a.menu_path for a in shortcuts.ACTIONS}
+    for name in (shortcuts.PRINT, shortcuts.EXPORT_PDF, shortcuts.EXPORT_HTML):
+        assert placed.pop(name) == shortcuts.FILE_MENU
+    assert set(placed.values()) == {shortcuts.VIEW_MENU}
+
+
+def _route_print(key, **state):
+    defaults = {"control_only": True, "focus_is_editable": False, "previewing": True}
+    defaults.update(state)
+    return shortcuts.route_key(key, **defaults)
+
+
+def test_ctrl_p_prints_the_preview():
+    assert _route_print("p") is shortcuts.KeyAction.PRINT
+
+
+def test_ctrl_p_is_xeds_in_markdown_mode_and_in_any_text_field():
+    assert _route_print("p", previewing=False) is None
+    assert _route_print("p", focus_is_editable=True) is None
+    assert (
+        _route_print("p", focus_is_editable=True, focus_in_preview_search=True) is None
+    )
+
+
+def test_ctrl_shift_p_is_never_taken():
+    assert (
+        shortcuts.route_key(
+            "p",
+            control_only=False,
+            control_shift=True,
+            focus_is_editable=False,
+            previewing=True,
+        )
+        is None
+    )
 
 
 def test_ctrl_r_is_never_proposed():

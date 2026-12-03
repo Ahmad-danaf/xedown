@@ -14,6 +14,15 @@ PREVIEW_MODE = "XedownPreviewModeAction"
 MARKDOWN_MODE = "XedownMarkdownModeAction"
 REFRESH = "XedownRefreshAction"
 SETTINGS = "XedownSettingsAction"
+PRINT = "XedownPrintAction"
+EXPORT_PDF = "XedownExportPdfAction"
+EXPORT_HTML = "XedownExportHtmlAction"
+
+# Where an action's menu item goes. The View menu holds what changes the
+# view; printing and exporting sit in the File menu, in the slot xed leaves
+# directly above its own Print Preview and Print.
+VIEW_MENU = "/MenuBar/ViewMenu/ViewOps_1"
+FILE_MENU = "/MenuBar/FileMenu/FileOps_5"
 
 
 class Action:
@@ -38,9 +47,17 @@ class Action:
     """
 
     def __init__(
-        self, name, label, accelerator, tooltip, aliases=(), requires_markdown=True
+        self,
+        name,
+        label,
+        accelerator,
+        tooltip,
+        aliases=(),
+        requires_markdown=True,
+        menu_path=VIEW_MENU,
     ):
         self.name = name
+        self.menu_path = menu_path
         self.label = label
         self.accelerator = accelerator
         self.tooltip = tooltip
@@ -94,6 +111,30 @@ ACTIONS = (
         "Change how xedown previews Markdown",
         requires_markdown=False,
     ),
+    # No accelerators: Ctrl+P is xed's Print, and reaches the rendered
+    # print through the key hook only while the preview is what the reader
+    # is looking at (see `route_key`), exactly as Ctrl+F reaches search.
+    Action(
+        PRINT,
+        "Print Rendered Mar_kdown…",
+        None,
+        "Print the document as the preview shows it",
+        menu_path=FILE_MENU,
+    ),
+    Action(
+        EXPORT_PDF,
+        "Export as P_DF…",
+        None,
+        "Save the rendered document as a PDF",
+        menu_path=FILE_MENU,
+    ),
+    Action(
+        EXPORT_HTML,
+        "Export as _HTML…",
+        None,
+        "Save the rendered document as one self-contained web page",
+        menu_path=FILE_MENU,
+    ),
 )
 
 
@@ -107,6 +148,7 @@ class KeyAction(enum.Enum):
     ZOOM_IN = "zoom-in"
     ZOOM_OUT = "zoom-out"
     ZOOM_RESET = "zoom-reset"
+    PRINT = "print"
 
 
 # Copy's legacy alias, consulted only while the preview is showing. GDK names
@@ -115,6 +157,7 @@ class KeyAction(enum.Enum):
 COPY_KEYS = ("c", "insert")
 SELECT_ALL_KEYS = ("a",)
 FIND_KEYS = ("f",)
+PRINT_KEYS = ("p",)
 # The browser convention, keypad included. Lowercased GDK names: `equal` is
 # the unshifted "=" key, `plus` is "+" wherever the layout puts it.
 ZOOM_KEYS = {
@@ -133,7 +176,9 @@ ZOOM_KEYS = {
 # Shift turns the key into a different symbol ("+", ")", "="), and the
 # name that arrives is that symbol's, not this one.
 SHIFTED_ZOOM_KEYS = frozenset({"plus", "equal", "0"})
-HANDLED_KEYS = frozenset(COPY_KEYS + SELECT_ALL_KEYS + FIND_KEYS + tuple(ZOOM_KEYS))
+HANDLED_KEYS = frozenset(
+    COPY_KEYS + SELECT_ALL_KEYS + FIND_KEYS + PRINT_KEYS + tuple(ZOOM_KEYS)
+)
 
 # The one key xedown answers for with no modifier, and only while the preview
 # is showing AND its own search bar is open -- a state the user asked for.
@@ -207,6 +252,10 @@ def route_key(
         action = KeyAction.COPY
     elif key_name in SELECT_ALL_KEYS:
         action = KeyAction.SELECT_ALL
+    elif key_name in PRINT_KEYS:
+        # Print what the reader is looking at: the rendered page in Preview,
+        # xed's own source printout in Markdown mode.
+        action = KeyAction.PRINT
     else:
         return None
     if focus_is_editable or not previewing:
