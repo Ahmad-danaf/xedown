@@ -13,7 +13,7 @@ returning every preference to its shipped value.
 
 | Preference / JSON key | Choices or range | Default | What it changes |
 | --- | --- | --- | --- |
-| Default mode / `default_mode` | `preview`, `markdown` | `preview` | How a file not covered by remembered mode opens |
+| Default mode / `default_mode` | `preview`, `markdown`, `split` | `preview` | How a file not covered by remembered mode opens |
 | Remember mode per file / `remember_mode_per_file` | Boolean | `true` | Reopens recent paths in the mode last used |
 | Preview theme / `preview_theme` | `focused`, `repository`, `minimal`, `document` | `repository` | Complete light/dark preview design |
 | Custom stylesheet / `custom_stylesheet` | File path or `null` | `null` | CSS layered over the selected theme |
@@ -61,10 +61,12 @@ used paths. Moving a file inside xed moves its entry; moving it elsewhere does
 not. Disable **Remember mode per file** to stop reading and writing this
 history without deleting it.
 
-xedown never renders while Markdown source is the visible surface. Switching
-back to Preview always renders, regardless of **Automatic refresh**. When
-automatic refresh is off, Preview shows a **Refresh** button; the same action
-is available with `Ctrl+Shift+R`.
+xedown never renders while Markdown source is the only visible surface.
+Switching back to Preview, or to side by side, always renders, regardless of
+**Automatic refresh**. Side by side, typing renders as it does for any change
+while the preview is showing: after **Wait before updating**, when automatic
+refresh is on. When it is off, the preview shows a **Refresh** button; the
+same action is available with `Ctrl+Shift+R`.
 
 Large documents can override automatic behavior for that tab. This is a
 stability guard, not a preference; see [Performance](performance.md).

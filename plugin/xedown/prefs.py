@@ -80,7 +80,11 @@ GROUPS = (
                     "Only affects files you open from now on. A tab already "
                     "open is never switched."
                 ),
-                choices=(("preview", "Preview"), ("markdown", "Markdown source")),
+                choices=(
+                    ("preview", "Preview"),
+                    ("markdown", "Markdown source"),
+                    ("split", "Side by side"),
+                ),
             ),
             Row(
                 settings.REMEMBER_MODE_PER_FILE,

@@ -17,8 +17,9 @@ an HTML allowlist under a strict content security policy.
 
 ## Why xedown?
 
-- **Stay in xed.** Preview and source occupy the same tab, and switching
-  between them keeps your place: the other side opens at the same paragraph.
+- **Stay in xed.** Preview and source occupy the same tab, one at a time or
+  side by side, scrolling together. Switching between them keeps your place:
+  the other side opens at the same paragraph.
 - **Read comfortably.** Four responsive themes follow the desktop's light or
   dark appearance, with adjustable width and text size, and browser-style
   zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
@@ -131,6 +132,7 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Toggle Preview / Markdown | `Ctrl+Shift+M` |
 | Go to Preview | `Ctrl+Shift+1` |
 | Go to Markdown source | `Ctrl+Shift+2` |
+| Source and preview side by side | `Ctrl+Shift+3` |
 | Refresh Preview | `Ctrl+Shift+R` |
 | Find in the visible surface | `Ctrl+F` |
 | Jump to a heading | `Ctrl+Shift+O` |
@@ -146,8 +148,9 @@ exporting are in its *File* menu, above xed's own *Print*.
 - xedown supports selected GitHub-flavored Markdown behavior, not full GFM.
 - Keeping your place across a mode switch is matched block by block: inside
   a long paragraph, list or table the position is estimated, and a block of
-  raw HTML is placed by the blocks around it. Panes do not scroll together;
-  the match happens when you switch.
+  raw HTML is placed by the blocks around it. Side by side, the two panes
+  are kept in step the same way, so they agree at block boundaries and are
+  approximate within a block.
 - Printouts and PDFs have no page numbers or running headers.
 - An exported web page carries local images inside it. An image from the web
   is kept as its address only when remote images are allowed for that
@@ -176,7 +179,7 @@ See [Known issues](docs/known-issues.md),
 ### Is there a Markdown preview plugin for xed?
 
 Yes. xedown adds an in-tab Markdown preview to xed, the default text editor in
-Linux Mint. Use the **Preview | Markdown** bar or keyboard shortcuts to move
+Linux Mint. Use the **Preview | Markdown | Split** bar or keyboard shortcuts to move
 between the rendered document and its editable Markdown source.
 
 ### Can I preview Markdown in xed without opening a browser?

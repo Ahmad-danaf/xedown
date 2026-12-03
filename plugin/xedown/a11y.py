@@ -27,6 +27,7 @@ FOCUS_RING_MINIMUM = 3.0
 NAMES = {
     "mode_preview": "Preview",
     "mode_source": "Markdown source",
+    "mode_split": "Markdown and preview side by side",
     "refresh": "Refresh the preview",
     "stale": "Preview is out of date",
     "remote_images_notice": "Remote images not loaded",
@@ -74,6 +75,7 @@ NAMES = {
 _MODE_ANNOUNCEMENT_NAMES = {
     Mode.PREVIEW: "mode_preview",
     Mode.SOURCE: "mode_source",
+    Mode.SPLIT: "mode_split",
 }
 
 

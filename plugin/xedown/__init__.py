@@ -91,6 +91,7 @@ if _HOST_AVAILABLE:
                 shortcuts.TOGGLE: self.toggle_preview,
                 shortcuts.PREVIEW_MODE: self.show_preview,
                 shortcuts.MARKDOWN_MODE: self.show_markdown,
+                shortcuts.SPLIT_MODE: self.show_split,
                 shortcuts.REFRESH: self.refresh_preview,
                 shortcuts.SETTINGS: self.open_settings,
                 shortcuts.OUTLINE: self.show_outline,
@@ -284,7 +285,8 @@ if _HOST_AVAILABLE:
                 control_shift=control_shift,
                 no_modifier=no_modifier,
                 focus_is_editable=_focus_is_editable(focus),
-                previewing=controller is not None and controller.is_previewing,
+                previewing=controller is not None
+                and controller.preview_has_keys(focus),
                 focus_in_preview_search=(
                     controller is not None and controller.focus_is_search_entry(focus)
                 ),
@@ -332,6 +334,11 @@ if _HOST_AVAILABLE:
             controller = self._markdown_controller()
             if controller is not None:
                 controller.set_mode(Mode.SOURCE)
+
+        def show_split(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.set_mode(Mode.SPLIT)
 
         def show_outline(self, *_args):
             controller = self._markdown_controller()

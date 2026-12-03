@@ -8,6 +8,19 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Side by side. **Split** on the mode bar, *View → Side by Side* or
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> shows the Markdown source and
+  the preview next to each other. The preview updates as you type, and the
+  two panes scroll together: whichever one you last scrolled, clicked or
+  typed in leads, and the other follows it block by block. Following never
+  moves the cursor. Drag the divider to change the split; every tab uses
+  that share until xed is closed. Keys go to the pane that has focus: from
+  the source, <kbd>Ctrl</kbd>+<kbd>F</kbd>, copying, zoom and
+  <kbd>Ctrl</kbd>+<kbd>P</kbd> are xed's own, as in Markdown mode.
+  *Toggle Markdown Preview* from side by side shows the source alone.
+  **Open Markdown files in** gains a *Side by side* choice, and remembered
+  modes remember it too. Live updating keeps the existing large-document
+  limit: past it, side by side shows a **Refresh** button instead.
 - An outline. **Outline** on the mode bar, *View → Outline…* or
   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> lists the document's
   headings, indented by structure, with the section you are reading already

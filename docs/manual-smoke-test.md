@@ -260,6 +260,14 @@ explained inline below.
 | 156 | Open `README.md` in Preview, scroll to *Keyboard shortcuts* and click **Outline** on the mode bar | A list of the README's headings opens under the button, indented by structure, with *Keyboard shortcuts* selected and in view. Typing `faq` shows `No heading matches.`; typing `limit` instead leaves *Important limitations*; <kbd>Enter</kbd> scrolls the preview so that heading sits just below the top edge, and focus is in the preview |
 | 157 | Switch to Markdown, press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd>, press <kbd>Down</kbd> twice and <kbd>Enter</kbd> | The outline opens with the section at the top of the source view selected; the cursor lands at the start of the chosen heading's line, near the top of the view, and typing goes there. The document is not marked modified |
 | 158 | Open a Markdown file with no headings and open the outline; press <kbd>Escape</kbd> | It says `This document has no headings.`; Escape closes it |
+| 159 | Open `README.md` and click **Split** on the mode bar | Source on the left, preview on the right, divider in the middle; both show the place you were reading; focus is in the source and typing goes there. With xed's UI in a right-to-left language, the source is on the right |
+| 160 | With the mouse over the source, scroll with the wheel; then over the preview; then drag the source's scrollbar | Whichever pane you scroll leads and the other follows it smoothly, both landing on the same block; the cursor in the source does not move while following |
+| 161 | Type a new paragraph in the source | The preview shows it shortly after you pause, without jumping away from where you are typing. With **Update the preview automatically** off, a **Refresh** button appears instead |
+| 162 | Drag the divider to about a third, open another Markdown file and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> | The new tab splits at the same share |
+| 163 | Side by side, with focus in the source, press <kbd>Ctrl</kbd>+<kbd>F</kbd>, then <kbd>Escape</kbd>; click in the preview and press <kbd>Ctrl</kbd>+<kbd>F</kbd> | The first opens xed's own find bar; the second opens xedown's preview search |
+| 164 | Side by side, save with <kbd>Ctrl</kbd>+<kbd>S</kbd>, then revert from *File → Revert* | Both panes stay; after the revert the preview shows the reverted text |
+| 165 | From side by side press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Preview alone at the same place; side by side again; then the source alone, where it was |
+| 166 | Side by side, move the tab to a new window (*Documents → Move to New Window*), then close xed | The tab arrives still side by side with both panes intact; xed closes normally |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

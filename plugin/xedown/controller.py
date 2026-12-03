@@ -26,12 +26,20 @@ from . import (
     renderer,
     settings,
     sourcesync,
+    splitview,
     stylesheets,
     stylewatcher,
     zoom,
 )
 from .appearance import AppearanceWatcher
-from .document_state import DocumentState, Mode, is_markdown_path, mode_from_setting
+from .document_state import (
+    DocumentState,
+    Mode,
+    is_markdown_path,
+    mode_from_setting,
+    shows_preview,
+    toggled,
+)
 from .filewatch import FileWatch
 from .links import LinkAction, classify_link
 from .modebar import ModeBar
@@ -66,6 +74,11 @@ _PLACE_SETTLE_TRIES = 20
 _PLACE_SETTLE_INTERVAL_MS = 16
 
 _live_controllers = weakref.WeakSet()
+
+# The source pane's share of the width side by side. One value for the
+# whole process, so every tab splits where the reader last dragged the
+# divider; not a setting, so a fresh xed starts even.
+_split_fraction = splitview.DEFAULT_FRACTION
 
 
 class TabController:
@@ -180,6 +193,16 @@ class TabController:
         # to be computed, where `scroll_to_iter` uses whatever estimate is
         # current. Created on first use, deleted in `deactivate`.
         self._place_mark = None
+        # Side by side: the paned holding the source frame and the preview,
+        # where each came from in the tab, and which pane leads the scroll.
+        self._paned = None
+        self._paned_handlers = []
+        self._paned_width = 0
+        self._paned_applying = False
+        self._split_packing = None
+        self._link = splitview.ScrollLink()
+        self._link_handlers = []
+        self._follow_source_id = 0
 
     def activate(self):
         self._active = True
@@ -241,6 +264,10 @@ class TabController:
         if self._export_notice is not None:
             self._export_notice.destroy_notice()
             self._export_notice = None
+
+        self._cancel_follow()
+        self._unlink_panes()
+        self._leave_split_layout()
 
         if self.frame is not None:
             self.frame.set_no_show_all(False)
@@ -325,13 +352,35 @@ class TabController:
 
     @property
     def is_previewing(self):
-        """The preview is the surface the user is looking at, in this tab."""
+        """The preview is on screen in this tab, alone or beside the source."""
         return (
             self._built
             and self.preview is not None
-            and self.state.mode is Mode.PREVIEW
+            and shows_preview(self.state.mode)
             and self.is_markdown
         )
+
+    @property
+    def _showing_preview(self):
+        """The preview is on screen: Preview, or side by side."""
+        return shows_preview(self.state.mode)
+
+    def preview_has_keys(self, focus):
+        """The preview is where Ctrl+C, Ctrl+F, zoom and Ctrl+P should go.
+
+        In Preview it always is. Side by side, only while focus is in the
+        preview pane or its search bar: from the source pane every key is
+        xed's, exactly as in Markdown mode.
+        """
+        if not self.is_previewing:
+            return False
+        if self.state.mode is Mode.PREVIEW:
+            return True
+        if focus is None:
+            return False
+        if focus is self.preview.widget or focus.is_ancestor(self.preview.widget):
+            return True
+        return self.searchbar is not None and self.searchbar.contains_focus(focus)
 
     def _document_path(self):
         location = self.document.get_location()
@@ -404,6 +453,7 @@ class TabController:
             on_image_error=self._on_image_error,
             on_search=self._on_search_count,
             on_zoom=self.zoom_by,
+            on_scroll=self._on_preview_scrolled,
         )
         self.preview.set_zoom(self._zoom)
         self.tab.pack_start(self.preview.widget, True, True, 0)
@@ -437,7 +487,7 @@ class TabController:
         # preview. The reader then pays that second knowingly. Only the
         # *initial* build is deferred: choosing Preview from the mode bar
         # afterwards is a request, and requests are honoured at any size.
-        if initial is Mode.PREVIEW and perflimits.classify(char_count).defer_initial:
+        if shows_preview(initial) and perflimits.classify(char_count).defer_initial:
             self._preview_deferred = True
             self._deferred_size_label = perflimits.describe_bytes(
                 len(self._render_text().encode("utf-8"))
@@ -448,7 +498,7 @@ class TabController:
         return False
 
     def toggle(self):
-        self.set_mode(Mode.SOURCE if self.state.mode is Mode.PREVIEW else Mode.PREVIEW)
+        self.set_mode(toggled(self.state.mode))
 
     def _initial_mode(self):
         """The mode this file opens in.
@@ -495,7 +545,7 @@ class TabController:
             return
         if mode is self.state.mode and not initial:
             return
-        if mode is Mode.PREVIEW and self._preview_deferred:
+        if shows_preview(mode) and self._preview_deferred:
             self._preview_deferred = False
             # Cleared with the flag it belongs to rather than relying on
             # deferral being once-only per tab, which is an invariant two
@@ -507,27 +557,18 @@ class TabController:
         # being left. Never on the build-time call, which has no "before".
         place = None if initial else self._current_place()
         self._remember_scroll(self.state.mode)
+        leaving = self.state.mode
         self.state.mode = mode
         self.modebar.set_mode(mode)
         if not initial:
             self._remember_mode(mode)
 
+        if mode is Mode.SPLIT:
+            self._show_split(place, leaving, initial)
+        else:
+            self._end_split()
         if mode is Mode.PREVIEW:
-            line_count = self.document.get_line_count()
-            fraction = self.state.preview_scroll
-            line = None
-            if place is sourcesync.END:
-                fraction = 1.0
-            elif place is not None:
-                line = (place, line_count)
-            if self.state.preview_stale:
-                # A full reload is async; the scroll fraction is applied by
-                # PreviewView once the new page actually finishes loading.
-                self._reload_preview(restore_scroll=fraction, restore_line=line)
-            elif line is not None:
-                self.preview.scroll_to_line(place, line_count, fraction)
-            else:
-                self.preview.set_scroll(fraction)
+            self._show_preview_at(place)
             self.frame.set_no_show_all(True)
             self.frame.hide()
             # Mirror the frame: clear no-show-all before show_all(), since
@@ -538,7 +579,7 @@ class TabController:
                 # So the selection the user makes is the one copy acts on;
                 # also stops Page_Down scrolling the hidden text view.
                 self.preview.widget.grab_focus()
-        else:
+        elif mode is Mode.SOURCE:
             # Before the widgets swap, not after: the marks come out of a page
             # that is still the visible one, and a bar left open would hang
             # over an editor it does not control.
@@ -550,15 +591,314 @@ class TabController:
             self.frame.set_no_show_all(False)
             self.frame.show()
             if not initial:
-                if place is not None:
-                    self._place_source_at_line(place)
-                else:
-                    self._restore_source_scroll()
+                # From side by side the source was on screen already, and
+                # stays where the reader had it, cursor and all.
+                if leaving is not Mode.SPLIT:
+                    if place is not None:
+                        self._place_source_at_line(place)
+                    else:
+                        self._restore_source_scroll()
                 self.view.grab_focus()
         self._update_refresh_cue()
         self._update_zoom_cue()
         if announce:
             self._announce_mode(mode)
+
+    # --- side by side ---------------------------------------------------------
+
+    def _show_preview_at(self, place):
+        """Bring the preview to `place`, rendering it first if it is stale.
+
+        `place` is a fractional buffer line, `sourcesync.END` or None; with
+        None the preview's own remembered fraction is used.
+        """
+        line_count = self.document.get_line_count()
+        fraction = self.state.preview_scroll
+        line = None
+        if place is sourcesync.END:
+            fraction = 1.0
+        elif place is not None:
+            line = (place, line_count)
+        if self.state.preview_stale:
+            # A full reload is async; the scroll fraction is applied by
+            # PreviewView once the new page actually finishes loading.
+            self._reload_preview(restore_scroll=fraction, restore_line=line)
+        elif line is not None:
+            self.preview.scroll_to_line(place, line_count, fraction)
+        else:
+            self.preview.set_scroll(fraction)
+
+    def _show_split(self, place, leaving, initial):
+        """Source and preview side by side, the preview at the source's place.
+
+        The source leads to begin with: side by side is for writing, and
+        focus goes to the source. From Preview, the source is first brought
+        to the place the reader was reading, by the same route as a switch
+        to Markdown mode -- which may move the cursor, and only if it would
+        otherwise be off screen.
+        """
+        self._enter_split_layout()
+        self.frame.set_no_show_all(False)
+        self.frame.show()
+        self.preview.widget.set_no_show_all(False)
+        self.preview.widget.show_all()
+        self._link.touched(splitview.SOURCE)
+        self._link_panes()
+        self.preview.set_follow(True)
+        if place is None and leaving is Mode.SOURCE:
+            place = self._source_place()
+        self._show_preview_at(place)
+        if not initial:
+            if leaving is Mode.PREVIEW and place is not None:
+                self._place_source_at_line(place)
+            self.view.grab_focus()
+
+    def _end_split(self):
+        """Put the tab back as Preview and Markdown mode expect to find it."""
+        self._cancel_follow()
+        self._unlink_panes()
+        if self.preview is not None:
+            self.preview.set_follow(False)
+        self._leave_split_layout()
+
+    @staticmethod
+    def _packing(box, child):
+        return {
+            name: box.child_get_property(child, name)
+            for name in ("expand", "fill", "padding", "pack-type")
+        }
+
+    def _enter_split_layout(self):
+        """Move the source frame and the preview into one `Gtk.Paned`.
+
+        Built on the first switch into side by side, not at build time, so a
+        tab that never splits keeps exactly the widget tree xed gave it. The
+        paned takes the preview's slot in the tab; each child's packing is
+        recorded so `_leave_split_layout` can put it back as it was.
+        """
+        if self._paned is not None or self.tab is None:
+            return
+        tab, frame, web = self.tab, self.frame, self.preview.widget
+        # The box's own `position`, not an index into `get_children()`: that
+        # list gives end-packed children in reverse, and `reorder_child`
+        # counts the other way -- restoring by it put the frame back on the
+        # wrong side of the search bar.
+        self._split_packing = [
+            (
+                child,
+                tab.child_get_property(child, "position"),
+                self._packing(tab, child),
+            )
+            for child in (frame, web)
+        ]
+        paned = Gtk.Paned(orientation=Gtk.Orientation.HORIZONTAL)
+        paned.set_wide_handle(True)
+        tab.remove(frame)
+        tab.remove(web)
+        # Resizable, never shrunk below what each pane asks for.
+        paned.pack1(frame, True, False)
+        paned.pack2(web, True, False)
+        tab.pack_start(paned, True, True, 0)
+        tab.reorder_child(paned, min(index for _c, index, _p in self._split_packing))
+        self._paned = paned
+        self._paned_width = 0
+        self._paned_handlers = [
+            paned.connect("size-allocate", self._on_paned_allocated),
+            paned.connect("notify::position", self._on_paned_moved),
+        ]
+        paned.show()
+        if self.modebar is not None:
+            tab.reorder_child(self.modebar, 0)
+
+    def _leave_split_layout(self):
+        """Take the paned apart and put each child back where it was."""
+        paned, self._paned = self._paned, None
+        if paned is None:
+            return
+        for handler_id in self._paned_handlers:
+            try:
+                paned.disconnect(handler_id)
+            except (TypeError, RuntimeError):
+                pass
+        self._paned_handlers = []
+        packing, self._split_packing = self._split_packing or [], None
+        for child, _index, _props in packing:
+            if child.get_parent() is paned:
+                paned.remove(child)
+        tab = self.tab
+        if tab is not None and paned.get_parent() is tab:
+            tab.remove(paned)
+        paned.destroy()
+        if tab is None:
+            return
+        for child, index, props in sorted(packing, key=lambda item: item[1]):
+            if child.get_parent() is not None:
+                continue
+            if props["pack-type"] == Gtk.PackType.END:
+                tab.pack_end(child, props["expand"], props["fill"], props["padding"])
+            else:
+                tab.pack_start(child, props["expand"], props["fill"], props["padding"])
+            tab.reorder_child(child, index)
+        if self.modebar is not None:
+            tab.reorder_child(self.modebar, 0)
+
+    def _on_paned_allocated(self, paned, allocation):
+        """Hold the reader's share of the width as the tab is resized."""
+        width = allocation.width
+        if width <= 0 or width == self._paned_width:
+            return
+        self._paned_width = width
+
+        def apply():
+            if self._paned is not paned:
+                return False
+            self._paned_applying = True
+            paned.set_position(splitview.position_for(width, _split_fraction))
+            self._paned_applying = False
+            return False
+
+        # Not from inside the allocation itself: moving the divider queues
+        # another one.
+        GLib.idle_add(apply)
+
+    def _on_paned_moved(self, paned, _pspec):
+        """The reader dragged the divider: remember the share for every tab."""
+        global _split_fraction
+        if self._paned_applying or self._paned is not paned:
+            return
+        # A resize moves the divider too, from inside the allocation and
+        # before `_on_paned_allocated` has seen the new width: that is GTK
+        # keeping pixels, not the reader choosing a share.
+        if paned.get_allocated_width() != self._paned_width:
+            return
+        fraction = splitview.fraction_for(paned.get_position(), self._paned_width)
+        if fraction is not None:
+            _split_fraction = fraction
+
+    def _link_panes(self):
+        """Watch both panes for the reader's input and the source for scrolling.
+
+        Input decides which pane leads; only the leader's scrolling moves
+        the other. The preview's scrolling arrives as page messages, through
+        `PreviewView.on_scroll`, which is set for the life of the preview.
+        """
+        if self._link_handlers:
+            return
+        touched_source = self._touched(splitview.SOURCE)
+        touched_preview = self._touched(splitview.PREVIEW)
+        targets = [
+            (
+                self.view,
+                ("scroll-event", "button-press-event", "key-press-event"),
+                touched_source,
+            ),
+            (
+                self.preview.widget,
+                ("scroll-event", "button-press-event", "key-press-event"),
+                touched_preview,
+            ),
+        ]
+        scroller = self.view.get_parent()
+        if isinstance(scroller, Gtk.ScrolledWindow):
+            targets.append((scroller, ("scroll-event",), touched_source))
+            bar = scroller.get_vscrollbar()
+            if bar is not None:
+                targets.append((bar, ("button-press-event",), touched_source))
+        for widget, signals, handler in targets:
+            for signal in signals:
+                self._link_handlers.append((widget, widget.connect(signal, handler)))
+        adjustment = self._source_adjustment()
+        if adjustment is not None:
+            self._link_handlers.append(
+                (
+                    adjustment,
+                    adjustment.connect("value-changed", self._on_source_scrolled),
+                )
+            )
+
+    def _unlink_panes(self):
+        for owner, handler_id in self._link_handlers:
+            try:
+                owner.disconnect(handler_id)
+            except (TypeError, RuntimeError):
+                pass
+        self._link_handlers = []
+
+    def _touched(self, pane):
+        def handler(*_args):
+            self._link.touched(pane)
+            return False
+
+        return handler
+
+    def _source_place(self):
+        """The source view's place: its top line, or END at the bottom."""
+        adjustment = self._source_adjustment()
+        if adjustment is not None and sourcesync.at_end(
+            adjustment.get_value(), adjustment.get_upper(), adjustment.get_page_size()
+        ):
+            return sourcesync.END
+        return self._source_top_line()
+
+    def _on_source_scrolled(self, _adjustment):
+        if self.state.mode is not Mode.SPLIT or not self._link.leads(splitview.SOURCE):
+            return
+        # At most once a frame: a scrollbar drag moves the adjustment far
+        # more often than the preview can be repainted.
+        if not self._follow_source_id:
+            self._follow_source_id = GLib.timeout_add(16, self._follow_source)
+
+    def _follow_source(self):
+        """Move the preview to the source pane's place."""
+        self._follow_source_id = 0
+        if not self._built or self.state.mode is not Mode.SPLIT or self.preview is None:
+            return False
+        place = self._source_place()
+        if place is sourcesync.END:
+            self.preview.set_scroll(1.0)
+        elif place is not None:
+            self.preview.scroll_to_line(
+                place, self.document.get_line_count(), self.preview.last_scroll
+            )
+        return False
+
+    def _cancel_follow(self):
+        if self._follow_source_id:
+            GLib.source_remove(self._follow_source_id)
+            self._follow_source_id = 0
+
+    def _on_preview_scrolled(self):
+        """The page reported a scroll: move the source, if the preview leads.
+
+        The source is scrolled and nothing else -- the cursor stays where the
+        reader left it, as it does when they scroll the source themselves.
+        """
+        if (
+            not self._built
+            or self.state.mode is not Mode.SPLIT
+            or not self._link.leads(splitview.PREVIEW)
+        ):
+            return
+        adjustment = self._source_adjustment()
+        if adjustment is None:
+            return
+        upper, page = adjustment.get_upper(), adjustment.get_page_size()
+        limit = max(0.0, upper - page)
+        place = sourcesync.anchor_to_place(
+            self.preview.last_anchor, self.document.get_line_count()
+        )
+        if place is sourcesync.END:
+            target = limit
+        elif place is not None:
+            line, within = sourcesync.split_line(place, self.document.get_line_count())
+            line_y, height = self.view.get_line_yrange(
+                self.document.get_iter_at_line(line)
+            )
+            target = line_y + within * height
+        else:
+            # No line tags to go by: keep the two at the same fraction.
+            target = limit * self.preview.last_scroll
+        adjustment.set_value(min(max(target, 0.0), limit))
 
     def _announce_mode(self, mode):
         """Tell a screen reader which mode is now showing.
@@ -629,7 +969,7 @@ class TabController:
         switching to it renders. Rendering into a hidden WebView would be
         exactly the eager, unseen work turning `auto_refresh` off avoids.
         """
-        if not self._built or self.state.mode is not Mode.PREVIEW:
+        if not self._built or not self._showing_preview:
             return
         # Refresh means "try again", including images that did not arrive:
         # the fetcher caches failures so a 250ms re-render does not re-dial a
@@ -653,7 +993,7 @@ class TabController:
         if self.modebar is None:
             return
         self.modebar.set_refresh_visible(
-            not self._live_refresh_allowed() and self.state.mode is Mode.PREVIEW
+            not self._live_refresh_allowed() and self._showing_preview
         )
         self.modebar.set_stale(self.state.preview_stale)
 
@@ -717,7 +1057,7 @@ class TabController:
 
         An empty string sets nothing: a blank page is not a preview.
         """
-        if text and self.state.mode is Mode.PREVIEW:
+        if text and self._showing_preview:
             self._preview_has_shown_content = True
 
     def _on_refresh_requested(self, _bar):
@@ -738,7 +1078,10 @@ class TabController:
         )
 
     def _remember_scroll(self, mode):
-        if mode is Mode.PREVIEW and self.preview is not None:
+        if mode is Mode.SPLIT:
+            self._remember_scroll(Mode.PREVIEW)
+            self._remember_scroll(Mode.SOURCE)
+        elif mode is Mode.PREVIEW and self.preview is not None:
             self.state.store_scroll(Mode.PREVIEW, self.preview.last_scroll)
         elif mode is Mode.SOURCE:
             adjustment = self._source_adjustment()
@@ -766,15 +1109,11 @@ class TabController:
         and the caller then falls back to the plain scroll fraction each mode
         kept before this existed.
         """
-        if self.state.mode is Mode.SOURCE:
-            adjustment = self._source_adjustment()
-            if adjustment is not None and sourcesync.at_end(
-                adjustment.get_value(),
-                adjustment.get_upper(),
-                adjustment.get_page_size(),
-            ):
-                return sourcesync.END
-            return self._source_top_line()
+        if self.state.mode is Mode.SOURCE or (
+            self.state.mode is Mode.SPLIT and self._link.leads(splitview.SOURCE)
+        ):
+            # Side by side, the pane the reader was moving is the place.
+            return self._source_place()
         if self.preview is None:
             return None
         return sourcesync.anchor_to_place(
@@ -925,7 +1264,7 @@ class TabController:
         for the life of the tab, and reopening it over a query with no
         highlighting would look broken.
         """
-        if not self._built or self.state.mode is not Mode.PREVIEW:
+        if not self._built or not self._showing_preview:
             return
         self.searchbar.show()
         self.searchbar.focus_entry()
@@ -1077,9 +1416,15 @@ class TabController:
         )
 
     def _enforce_visibility(self):
-        if not self._built or self.state.mode is not Mode.PREVIEW:
+        if not self._built or not self._showing_preview:
             return False
-        if self.frame is not None and self.frame.get_visible():
+        # Side by side the frame belongs on screen, so xed showing it on a
+        # save or revert is nothing to undo.
+        if (
+            self.state.mode is Mode.PREVIEW
+            and self.frame is not None
+            and self.frame.get_visible()
+        ):
             self.frame.set_no_show_all(True)
             self.frame.hide()
         if self.preview is not None:
@@ -1119,7 +1464,7 @@ class TabController:
         which of the two runs is not this plugin's choice -- and on xed
         3.8.9 it is this focus path that runs.
         """
-        if not self._built or self.state.mode is not Mode.PREVIEW:
+        if not self._built or not self._showing_preview:
             return False
         stolen_from_ours = previous_focus is not None and (
             (
@@ -1128,6 +1473,17 @@ class TabController:
             )
             or (self.preview is not None and previous_focus is self.preview.widget)
         )
+        if self.state.mode is Mode.SPLIT:
+            # The source is on screen, so focus landing there is no theft,
+            # and arriving from the preview is the reader clicking across.
+            # Only leaving the search bar itself -- its Escape -- closes it.
+            if (
+                self.is_searching
+                and previous_focus is not None
+                and self.searchbar.contains_focus(previous_focus)
+            ):
+                self.close_search(focus_preview=False)
+            return False
         if self.is_searching and stolen_from_ours:
             self.close_search()
         elif self.preview is not None:
@@ -1200,7 +1556,9 @@ class TabController:
             self.preview.widget.grab_focus()
             return
         # Navigation, as Go to Line is: the cursor moves to the heading and
-        # the view brings it near the top. Nothing is written.
+        # the view brings it near the top. Nothing is written. Side by side
+        # the source leads, and the preview follows it there.
+        self._link.touched(splitview.SOURCE)
         line = min(heading.line, max(0, self.document.get_line_count() - 1))
         self.document.place_cursor(self.document.get_iter_at_line(line))
         self.view.scroll_to_mark(self.document.get_insert(), 0.0, True, 0.0, 0.1)
@@ -1465,7 +1823,7 @@ class TabController:
             if self._disk_text is not None:
                 self._disk_text = None
                 self.state.preview_stale = True
-                if self.state.mode is Mode.PREVIEW:
+                if self._showing_preview:
                     self._refresh_body_now()
                 else:
                     self._update_refresh_cue()
@@ -1475,7 +1833,7 @@ class TabController:
         self._disk_text = text
         self._dismiss_external_bar()
         self.state.preview_stale = True
-        if self.state.mode is Mode.PREVIEW:
+        if self._showing_preview:
             # In place, not a reload, so the scroll position survives -- the
             # whole value of watching a file being rewritten. Deliberately not
             # gated on `_auto_refresh`: that setting governs re-rendering
@@ -1569,7 +1927,7 @@ class TabController:
             return
         if self.document.get_modified():
             if self._disk_text is not None:
-                if self.state.mode is Mode.PREVIEW:
+                if self._showing_preview:
                     # The bar claims the user's edits are showing while the
                     # preview is still on `_disk_text`, and with
                     # `auto_refresh: false` nothing would ever fix that. This
@@ -1585,7 +1943,7 @@ class TabController:
         self._apply_size_guard()
         self.state.preview_stale = True
         self._update_refresh_cue()
-        if self.state.mode is not Mode.PREVIEW or not self._live_refresh_allowed():
+        if not self._showing_preview or not self._live_refresh_allowed():
             # No hidden rendering while the user types in source mode, and
             # nothing at all when the user has asked for manual refresh.
             return
@@ -1601,7 +1959,7 @@ class TabController:
 
     def _do_refresh(self):
         self._refresh_source_id = 0
-        if not self._built or self.state.mode is not Mode.PREVIEW:
+        if not self._built or not self._showing_preview:
             return False
         self._refresh_body_now()
         return False
@@ -1636,6 +1994,11 @@ class TabController:
             )
             return
         self.preview.update_body(fragment, resolved)
+        if self.state.mode is Mode.SPLIT and self._link.leads(splitview.SOURCE):
+            # The body swap keeps the page's pixel offset, which drifts from
+            # the source as blocks above it grow or shrink; queued after the
+            # swap, so it places against the new body.
+            self._follow_source()
         # `text`, not the buffer: under an external change they are two
         # different strings. See `_note_preview_shown`.
         self._note_preview_shown(text)
@@ -1758,7 +2121,7 @@ class TabController:
             self._remembered_path = path
             if self._watch is not None:
                 self._watch.repoint(path)
-        if self.state.preview_stale and self.state.mode is Mode.PREVIEW:
+        if self.state.preview_stale and self._showing_preview:
             self._refresh_body_now()
 
     def _on_document_loaded(self, *_args):
@@ -1785,7 +2148,7 @@ class TabController:
         self.state.preview_stale = True
         if (
             not self._preview_has_shown_content
-            and self.state.mode is Mode.PREVIEW
+            and self._showing_preview
             and perflimits.classify(self._document_char_count()).defer_initial
         ):
             # The race above, resolved as `_build_if_markdown` would have:
@@ -1801,13 +2164,13 @@ class TabController:
             self.set_mode(Mode.SOURCE, initial=True)
             return
         self._apply_size_guard()
-        if self.state.mode is Mode.PREVIEW:
+        if self._showing_preview:
             self._reload_preview(restore_scroll=self._current_preview_scroll())
 
     def _on_appearance_changed(self, dark):
         self._dark = dark
         self.state.preview_stale = True
-        if self._built and self.state.mode is Mode.PREVIEW:
+        if self._built and self._showing_preview:
             self._reload_preview(restore_scroll=self._current_preview_scroll())
 
     def _on_settings_changed(self, changed):
@@ -1870,7 +2233,7 @@ class TabController:
         # are a whole page or nothing, and one branch reloads exactly once.
         if settings.PREVIEW_THEME in changed or settings.REMOTE_IMAGES in changed:
             self.state.preview_stale = True
-            if self._built and self.state.mode is Mode.PREVIEW:
+            if self._built and self._showing_preview:
                 self._reload_preview(restore_scroll=self._current_preview_scroll())
                 reloaded = True
 
@@ -1902,7 +2265,7 @@ class TabController:
             and not reloaded
             and self.state.preview_stale
             and self._built
-            and self.state.mode is Mode.PREVIEW
+            and self._showing_preview
         ):
             # Switched back on over a stale preview: catch up now rather than
             # wait for a change that may never come.
@@ -1939,7 +2302,7 @@ class TabController:
             self._image_display != previous_display
             or self._text_direction != previous_direction
         ) and not refreshed:
-            if self._built and self.state.mode is Mode.PREVIEW:
+            if self._built and self._showing_preview:
                 self._refresh_body_now()
             else:
                 self.state.preview_stale = True
@@ -1959,7 +2322,7 @@ class TabController:
             settings.get_settings(), user=user
         )
         self.state.preview_stale = True
-        if self._built and self.state.mode is Mode.PREVIEW:
+        if self._built and self._showing_preview:
             self._reload_preview(restore_scroll=self._current_preview_scroll())
 
     def _on_mode_selected(self, _bar, mode_value):
@@ -2014,7 +2377,7 @@ class TabController:
         # failure half of the cache is dropped for.
         imagescheme.get_fetcher().invalidate_failures()
         self.state.preview_stale = True
-        if self._built and self.state.mode is Mode.PREVIEW:
+        if self._built and self._showing_preview:
             self._reload_preview(restore_scroll=self._current_preview_scroll())
         else:
             self._update_refresh_cue()

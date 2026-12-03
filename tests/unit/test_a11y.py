@@ -76,6 +76,19 @@ def test_mode_announcement_name_maps_source():
     assert a11y.mode_announcement_name(Mode.SOURCE) == "mode_source"
 
 
+def test_mode_announcement_name_maps_side_by_side():
+    from xedown.document_state import Mode
+
+    assert a11y.mode_announcement_name(Mode.SPLIT) == "mode_split"
+
+
+def test_every_mode_is_announced():
+    from xedown.document_state import Mode
+
+    for mode in Mode:
+        assert a11y.mode_announcement_name(mode) in a11y.NAMES, mode
+
+
 def test_mode_announcement_name_is_none_for_anything_else():
     assert a11y.mode_announcement_name("bogus") is None
     assert a11y.mode_announcement_name(None) is None

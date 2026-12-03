@@ -7,7 +7,7 @@ screen-reader support.
 
 ## Keyboard
 
-Every control xedown adds — the **Preview | Markdown** buttons, **Refresh**,
+Every control xedown adds — the **Preview | Markdown | Split** buttons, **Refresh**,
 the search bar, and the info bars — is reachable with <kbd>Tab</kbd> and
 carries an accessible name. Names come from one table in `a11y.py` rather than
 from literals scattered through the widget code, so a control and its

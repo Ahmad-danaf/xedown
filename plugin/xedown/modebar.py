@@ -1,4 +1,4 @@
-"""The slim segmented Preview | Markdown control at the top of the tab."""
+"""The slim segmented Preview | Markdown | Split control at the top of the tab."""
 
 from typing import ClassVar
 
@@ -59,7 +59,7 @@ def _ensure_provider():
 
 
 class ModeBar(Gtk.Box):
-    """Two joined segments. Emits a signal; holds no policy of its own."""
+    """Three joined segments. Emits a signal; holds no policy of its own."""
 
     __gtype_name__ = "XedownModeBar"
 
@@ -83,16 +83,36 @@ class ModeBar(Gtk.Box):
 
         self._updating = False
         self._buttons = {}
-        for mode, label, icon, key in (
-            (Mode.PREVIEW, "Preview", "view-reveal-symbolic", "mode_preview"),
-            (Mode.SOURCE, "Markdown", "text-x-generic-symbolic", "mode_source"),
+        for mode, label, icon, key, tooltip in (
+            (
+                Mode.PREVIEW,
+                "Preview",
+                "view-reveal-symbolic",
+                "mode_preview",
+                "The rendered preview (Ctrl+Shift+1)",
+            ),
+            (
+                Mode.SOURCE,
+                "Markdown",
+                "text-x-generic-symbolic",
+                "mode_source",
+                "The Markdown source (Ctrl+Shift+2)",
+            ),
+            (
+                Mode.SPLIT,
+                "Split",
+                "view-dual-symbolic",
+                "mode_split",
+                "Source and preview side by side, scrolling together (Ctrl+Shift+3)",
+            ),
         ):
             button = Gtk.ToggleButton()
             button.add(self._make_content(label, icon))
-            # The visible label stays "Markdown" -- short, and the bar is a
-            # segmented pair where the context is obvious. The accessible
-            # name is "Markdown source", because read aloud on its own
-            # "Markdown" does not say what the button shows.
+            button.set_tooltip_text(tooltip)
+            # The visible labels stay short -- the bar is a segmented
+            # control where the context is obvious. The accessible names say
+            # more, because read aloud on its own "Markdown" does not say
+            # what the button shows, nor "Split" what it splits.
             self._name(button, a11y.NAMES[key])
             button.connect("toggled", self._on_toggled, mode)
             segments.pack_start(button, False, False, 0)
@@ -243,10 +263,7 @@ class ModeBar(Gtk.Box):
         window, but the stricter GTK method's name would be a trap for the
         next caller.
         """
-        return any(
-            button.has_focus()
-            for button in (self._buttons[Mode.PREVIEW], self._buttons[Mode.SOURCE])
-        )
+        return any(button.has_focus() for button in self._buttons.values())
 
     def announce(self, text):
         """Speak `text` through `Atk.Object`'s `announcement` signal.

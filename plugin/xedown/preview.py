@@ -27,8 +27,23 @@ class PreviewView:
     # nonsense, and is dropped rather than stored.
     MAX_WRAPPED_BLOCKS = 10000
 
-    def __init__(self, on_link=None, on_image_error=None, on_search=None, on_zoom=None):
+    def __init__(
+        self,
+        on_link=None,
+        on_image_error=None,
+        on_search=None,
+        on_zoom=None,
+        on_scroll=None,
+    ):
         self.on_link = on_link
+        # Called with no arguments after every scroll report from the page,
+        # once `last_scroll` and `last_anchor` hold it. Side by side reads
+        # it to move the source pane.
+        self.on_scroll = on_scroll
+        # Whether the page reports scrolling every frame rather than every
+        # 120ms. Kept here, like the search, because a reload starts a
+        # fresh page that has to be told again.
+        self._follow = False
         self.on_image_error = on_image_error
         self.on_search = on_search
         # Called with whole zoom steps (positive is in) for Ctrl+wheel. The
@@ -142,7 +157,17 @@ class PreviewView:
         )
         self._run(script)
 
+    def _loading(self):
+        """A page is on its way and has not yet had its scroll restored."""
+        return not self._page_ready.settled
+
     def set_scroll(self, fraction):
+        if self._loading():
+            # The page this would run in is about to be replaced; the one
+            # replacing it takes the newest request instead.
+            self._pending_scroll = fraction
+            self._pending_line = None
+            return
         self._run(
             f"if (window.xedown) {{ window.xedown.setScroll({json.dumps(fraction)}); }}"
         )
@@ -152,13 +177,34 @@ class PreviewView:
 
         `fallback` is the scroll fraction the page uses when it has no line
         tags to place `line` by.
+
+        While a page is loading this becomes the place it opens at: side by
+        side, xed can move the source -- restoring a remembered position --
+        before the preview's first page is ready, and that move must not be
+        lost to a script run against a page on its way out.
         """
+        if self._loading():
+            self._pending_line = (line, line_count)
+            self._pending_scroll = fallback
+            return
         self._run(
             "if (window.xedown) { window.xedown.scrollToLine("
             + ", ".join(
                 json.dumps(float(v)) for v in (line, max(0, line_count), fallback)
             )
             + "); }"
+        )
+
+    def set_follow(self, follow):
+        """Report scrolling every frame (side by side) or every 120ms.
+
+        Another pane follows this one's reports, and a pane that follows
+        eight times a second visibly stutters behind the one being scrolled.
+        """
+        self._follow = bool(follow)
+        self._run(
+            "if (window.xedown && window.xedown.setFollow) { "
+            f"window.xedown.setFollow({json.dumps(self._follow)}); }}"
         )
 
     def set_metrics(self, width_rem, size_px):
@@ -332,6 +378,8 @@ class PreviewView:
             except (TypeError, ValueError):
                 pass
             self.last_anchor = sourcesync.parse_anchor(payload.get("anchor"))
+            if self.on_scroll is not None:
+                self.on_scroll()
         elif kind == "imageError" and self.on_image_error is not None:
             self.on_image_error(payload.get("src") or "")
         elif kind == "search" and self.on_search is not None:
@@ -472,6 +520,8 @@ class PreviewView:
         """
         if not self._page_ready.ready():
             return
+        if self._follow:
+            self.set_follow(True)
         # Before the scroll restore and the search: wrapping changes the
         # page's height and its text nodes, and both of those read them.
         if self._wrapped_blocks:
@@ -512,6 +562,7 @@ class PreviewView:
         self.on_image_error = None
         self.on_search = None
         self.on_zoom = None
+        self.on_scroll = None
         self._search_request = None
         self._wrapped_blocks = []
         self.widget.destroy()

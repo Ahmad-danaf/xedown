@@ -48,7 +48,7 @@ silently enables a plugin.
 
 Open xed and, if necessary, enable **Xedown** under *Preferences → Plugins*.
 Open a `.md` or `.markdown` file to verify that the
-**Preview | Markdown** bar appears.
+**Preview | Markdown | Split** bar appears.
 
 ## Install from a checkout
 

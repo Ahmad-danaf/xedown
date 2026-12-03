@@ -1215,21 +1215,35 @@
      way; so can any resize the per-block observer would not see. */
   window.addEventListener("resize", refreshCodeBlocks);
 
+  /* Every 120ms on its own; every frame while another pane follows this
+     one (side by side), where a slower report visibly drags the source
+     along behind. */
   var reportPending = false;
+  var follow = false;
+  function settleReport() {
+    reportPending = false;
+    reportScroll();
+  }
   window.addEventListener("scroll", function () {
     if (reportPending) { return; }
     reportPending = true;
-    window.setTimeout(function () {
-      reportPending = false;
-      reportScroll();
-    }, 120);
+    if (follow) {
+      window.requestAnimationFrame(settleReport);
+    } else {
+      window.setTimeout(settleReport, 120);
+    }
   });
+
+  function setFollow(on) {
+    follow = !!on;
+  }
 
   window.xedown = {
     replaceBody: replaceBody,
     setScroll: setScroll,
     getScroll: getScroll,
     scrollToLine: scrollToLine,
+    setFollow: setFollow,
     scrollToAnchor: scrollToAnchor,
     setMetrics: setMetrics,
     setConfig: setConfig,

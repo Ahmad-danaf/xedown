@@ -117,7 +117,7 @@ class PathSetting(_Setting):
 
 
 SETTINGS = (
-    ChoiceSetting(DEFAULT_MODE, ("preview", "markdown"), "preview"),
+    ChoiceSetting(DEFAULT_MODE, ("preview", "markdown", "split"), "preview"),
     BoolSetting(REMEMBER_MODE_PER_FILE, True),
     ChoiceSetting(
         PREVIEW_THEME,

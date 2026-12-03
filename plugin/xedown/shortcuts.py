@@ -12,6 +12,7 @@ import re
 TOGGLE = "XedownToggleAction"
 PREVIEW_MODE = "XedownPreviewModeAction"
 MARKDOWN_MODE = "XedownMarkdownModeAction"
+SPLIT_MODE = "XedownSplitModeAction"
 REFRESH = "XedownRefreshAction"
 SETTINGS = "XedownSettingsAction"
 PRINT = "XedownPrintAction"
@@ -95,6 +96,15 @@ ACTIONS = (
         # See Action's docstring: this is the shifted-symbol spelling that
         # actually reaches GTK when Shift+2 produces "@".
         aliases=("<Ctrl><Shift>at",),
+    ),
+    Action(
+        SPLIT_MODE,
+        "_Side by Side",
+        "<Ctrl><Shift>3",
+        "Show the Markdown source and the preview side by side",
+        # See Action's docstring: this is the shifted-symbol spelling that
+        # actually reaches GTK when Shift+3 produces "#".
+        aliases=("<Ctrl><Shift>numbersign",),
     ),
     Action(
         REFRESH,

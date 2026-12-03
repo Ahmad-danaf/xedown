@@ -10,6 +10,7 @@ def test_every_action_exists_with_its_designed_accelerator():
         shortcuts.TOGGLE: "<Ctrl><Shift>M",
         shortcuts.PREVIEW_MODE: "<Ctrl><Shift>1",
         shortcuts.MARKDOWN_MODE: "<Ctrl><Shift>2",
+        shortcuts.SPLIT_MODE: "<Ctrl><Shift>3",
         shortcuts.REFRESH: "<Ctrl><Shift>R",
         shortcuts.OUTLINE: "<Ctrl><Shift>O",
         # No accelerator on purpose -- see shortcuts.SETTINGS's Action entry.
@@ -32,6 +33,7 @@ def test_the_digit_actions_carry_a_shifted_symbol_alias():
         shortcuts.TOGGLE: (),
         shortcuts.PREVIEW_MODE: ("<Ctrl><Shift>exclam",),
         shortcuts.MARKDOWN_MODE: ("<Ctrl><Shift>at",),
+        shortcuts.SPLIT_MODE: ("<Ctrl><Shift>numbersign",),
         shortcuts.REFRESH: (),
         shortcuts.OUTLINE: (),
         shortcuts.SETTINGS: (),
