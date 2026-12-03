@@ -4,6 +4,23 @@ All notable user-facing changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- Preview zoom, the way a browser does it: <kbd>Ctrl</kbd>+scroll,
+  <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>+</kbd> to zoom in,
+  <kbd>Ctrl</kbd>+<kbd>-</kbd> to zoom out and <kbd>Ctrl</kbd>+<kbd>0</kbd> to
+  reset, from 30% to 500%. The whole page scales (text, code, images and the
+  reading column), and one level applies to every preview and is remembered
+  between sessions. The mode bar shows the level whenever it is not 100%, and
+  clicking it resets the zoom. It is also a **Zoom** preference
+  (`preview_zoom`).
+
+### Changed
+
+- **Text size** now goes up to 48 px (was 28 px).
+
 ## [1.0.0] - 2026-08-17
 
 The first stable public release, and the first public release since 0.2.0.

@@ -17,6 +17,7 @@ def test_every_setting_has_the_documented_default():
         "custom_stylesheet": None,
         "content_width_rem": 46.0,
         "text_size_px": 16.0,
+        "preview_zoom": 100,
         "auto_refresh": True,
         "refresh_delay_ms": 250,
         "remote_images": "never",
@@ -118,7 +119,7 @@ def test_a_number_is_clamped_into_range_rather_than_rejected(given, expected):
 
 
 @pytest.mark.parametrize(
-    "given,expected", [(11, 11.0), (2, 11.0), (28, 28.0), (99, 28.0)]
+    "given,expected", [(11, 11.0), (2, 11.0), (28, 28.0), (48, 48.0), (99, 48.0)]
 )
 def test_text_size_is_clamped_into_range(given, expected):
     assert settings.by_name("text_size_px").coerce(given) == (expected, True)
@@ -342,7 +343,7 @@ def test_a_hand_edited_disaster_still_loads(tmp_path):
     assert store.get("default_mode") == "markdown"
     assert store.get("auto_refresh") is True
     assert store.get("content_width_rem") == 46.0
-    assert store.get("text_size_px") == 28.0
+    assert store.get("text_size_px") == 48.0
     assert store.get("refresh_delay_ms") == 250
     assert store.get("custom_stylesheet") is None
 

@@ -9,7 +9,7 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gdk, GObject, Gtk
 
-from . import a11y
+from . import a11y, zoom
 from .document_state import Mode
 
 _STYLE = b"""
@@ -68,6 +68,7 @@ class ModeBar(Gtk.Box):
         "refresh-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "load-images-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "build-preview-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "zoom-reset-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     def __init__(self):
@@ -159,6 +160,19 @@ class ModeBar(Gtk.Box):
         self._large_label.get_style_context().add_class("xedown-large-notice")
         self._name(self._large_label, a11y.NAMES["large_document_notice"])
         self.pack_end(self._large_label, False, False, 0)
+
+        # Innermost of the trailing group. A browser shows its zoom the same
+        # way: nothing at 100%, a small percentage otherwise, and clicking it
+        # puts the page back -- so a reader who zoomed by accident can see
+        # why the text is huge and undo it without knowing a shortcut.
+        self._zoom_button = Gtk.Button()
+        self._zoom_button.set_relief(Gtk.ReliefStyle.NONE)
+        self._zoom_button.set_no_show_all(True)
+        self._name(self._zoom_button, a11y.NAMES["zoom_reset"])
+        self._zoom_button.connect(
+            "clicked", lambda _b: self.emit("zoom-reset-requested")
+        )
+        self.pack_end(self._zoom_button, False, False, 0)
 
         self.set_mode(Mode.PREVIEW)
 
@@ -318,6 +332,27 @@ class ModeBar(Gtk.Box):
             )
         self._large_label.set_visible(showing)
         self._large_button.set_visible(showing)
+
+    def set_zoom(self, percent):
+        """Show the preview's zoom, or hide it at 100% or when `None`.
+
+        The name stays exactly `NAMES["zoom_reset"]`, which is what the live
+        audit compares a control's name against; the percentage a sighted
+        reader sees on the label goes into the accessible description, so a
+        screen reader can still say it.
+        """
+        showing = percent is not None and round(percent) != zoom.DEFAULT
+        if showing:
+            words = zoom.describe(percent)
+            self._zoom_button.set_label(words)
+            accessible = self._zoom_button.get_accessible()
+            if accessible is not None:
+                accessible.set_description(f"Zoomed to {words}")
+            self._zoom_button.set_tooltip_text(
+                f"The preview is zoomed to {words}. Click to reset it to 100% "
+                "(Ctrl+0)."
+            )
+        self._zoom_button.set_visible(showing)
 
     def _on_refresh_clicked(self, _button):
         self.emit("refresh-requested")

@@ -125,6 +125,7 @@ REQUIRED=(
   "xedown/stylewatcher.py"
   "xedown/themes.py"
   "xedown/vendoring.py"
+  "xedown/zoom.py"
   "xedown/vendor/MANIFEST.md"
   "xedown/vendor/markdown/__init__.py"
   "xedown/vendor/highlight.min.js"

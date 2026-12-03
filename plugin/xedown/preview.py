@@ -5,12 +5,13 @@ import urllib.parse
 
 import gi
 
+gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 
-from gi.repository import GLib, Gtk, WebKit2
+from gi.repository import Gdk, GLib, Gtk, WebKit2
 
-from . import a11y, pageready
+from . import a11y, pageready, zoom
 
 _MESSAGE_HANDLER = "xedown"
 
@@ -23,10 +24,15 @@ class PreviewView:
     # clipboard, and reported as a failure so the button says so.
     MAX_COPY_CHARS = 1024 * 1024
 
-    def __init__(self, on_link=None, on_image_error=None, on_search=None):
+    def __init__(self, on_link=None, on_image_error=None, on_search=None, on_zoom=None):
         self.on_link = on_link
         self.on_image_error = on_image_error
         self.on_search = on_search
+        # Called with whole zoom steps (positive is in) for Ctrl+wheel. The
+        # preview only reports the gesture; the controller owns the level,
+        # because one level is shared by every open preview.
+        self.on_zoom = on_zoom
+        self._wheel = zoom.WheelAccumulator()
         self.last_scroll = 0.0
         self._loaded = False
         self._pending_scroll = 0.0
@@ -76,6 +82,12 @@ class PreviewView:
         )
         self._load_changed_handler_id = self.widget.connect(
             "load-changed", self._on_load_changed
+        )
+        # Connected rather than connected-after: "scroll-event" is RUN_LAST,
+        # so this runs ahead of WebKit's own handler, and returning True is
+        # what keeps a Ctrl+wheel turn from also scrolling the page.
+        self._scroll_handler_id = self.widget.connect(
+            "scroll-event", self._on_scroll_event
         )
 
     def load_document(self, html, base_uri=None, restore_scroll=0.0):
@@ -131,6 +143,44 @@ class PreviewView:
             + "); }"
         )
         self._run(script)
+
+    def set_zoom(self, percent):
+        """Zoom the whole page to `percent`, the way a browser does.
+
+        WebKit's own zoom level rather than anything in the page: it scales
+        text, images and the content column together, needs no script or
+        CSP change, and belongs to the WebView rather than the document, so
+        a full reload or an error page keeps it without being told again.
+        """
+        level = zoom.factor(percent)
+        if abs(self.widget.get_zoom_level() - level) > 1e-6:
+            self.widget.set_zoom_level(level)
+
+    def _on_scroll_event(self, _view, event):
+        """Ctrl+wheel zooms; every other scroll is WebKit's."""
+        modifiers = event.state & Gtk.accelerator_get_default_mod_mask()
+        if modifiers != Gdk.ModifierType.CONTROL_MASK or self.on_zoom is None:
+            self._wheel.reset()
+            return False
+        direction = event.direction
+        if direction == Gdk.ScrollDirection.SMOOTH:
+            ok, _dx, dy = event.get_scroll_deltas()
+            if not ok or dy == 0:
+                return False  # sideways: leave Ctrl+horizontal scroll alone
+            steps = self._wheel.feed(dy)
+        elif event.get_pointer_emulated():
+            # GDK's discrete twin of a smooth event already counted above;
+            # acting on both would zoom two steps per notch.
+            return True
+        elif direction == Gdk.ScrollDirection.UP:
+            steps = 1
+        elif direction == Gdk.ScrollDirection.DOWN:
+            steps = -1
+        else:
+            return False
+        if steps:
+            self.on_zoom(steps)
+        return True
 
     def set_config(self, code_copy_buttons, image_display):
         """Tell an already-loaded page what the settings now say.
@@ -387,6 +437,7 @@ class PreviewView:
             (self.widget, self._policy_handler_id),
             (self.widget, self._context_menu_handler_id),
             (self.widget, self._load_changed_handler_id),
+            (self.widget, self._scroll_handler_id),
             (self._content_manager, self._message_handler_id),
         ):
             if handler_id:
@@ -394,10 +445,12 @@ class PreviewView:
         self._policy_handler_id = None
         self._context_menu_handler_id = None
         self._load_changed_handler_id = None
+        self._scroll_handler_id = None
         self._message_handler_id = None
         self._content_manager.unregister_script_message_handler(_MESSAGE_HANDLER)
         self.on_link = None
         self.on_image_error = None
         self.on_search = None
+        self.on_zoom = None
         self._search_request = None
         self.widget.destroy()

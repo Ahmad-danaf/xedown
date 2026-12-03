@@ -1,4 +1,4 @@
-"""xedown's four accelerators, and what a key press in the preview means.
+"""xedown's menu accelerators, and what a key press in the preview means.
 
 Pure logic — no GTK imports belong in this module. `__init__.py` translates a
 `GdkEventKey` into the primitives `route_key` takes, and builds its action
@@ -104,6 +104,9 @@ class KeyAction(enum.Enum):
     SELECT_ALL = "select-all"
     FIND = "find"
     CLOSE_SEARCH = "close-search"
+    ZOOM_IN = "zoom-in"
+    ZOOM_OUT = "zoom-out"
+    ZOOM_RESET = "zoom-reset"
 
 
 # Copy's legacy alias, consulted only while the preview is showing. GDK names
@@ -112,7 +115,25 @@ class KeyAction(enum.Enum):
 COPY_KEYS = ("c", "insert")
 SELECT_ALL_KEYS = ("a",)
 FIND_KEYS = ("f",)
-HANDLED_KEYS = frozenset(COPY_KEYS + SELECT_ALL_KEYS + FIND_KEYS)
+# The browser convention, keypad included. Lowercased GDK names: `equal` is
+# the unshifted "=" key, `plus` is "+" wherever the layout puts it.
+ZOOM_KEYS = {
+    "equal": KeyAction.ZOOM_IN,
+    "plus": KeyAction.ZOOM_IN,
+    "kp_add": KeyAction.ZOOM_IN,
+    "minus": KeyAction.ZOOM_OUT,
+    "kp_subtract": KeyAction.ZOOM_OUT,
+    "0": KeyAction.ZOOM_RESET,
+    "kp_0": KeyAction.ZOOM_RESET,
+}
+# Zoom keys that a layout may only produce with Shift: "+" is Shift+= on a
+# US keyboard, "=" is Shift+0 on a German one, and every digit, 0 included,
+# needs Shift on AZERTY. Ctrl+Shift is accepted for these three and nothing
+# else. None of them is stolen on a layout that types it unshifted: there
+# Shift turns the key into a different symbol ("+", ")", "="), and the
+# name that arrives is that symbol's, not this one.
+SHIFTED_ZOOM_KEYS = frozenset({"plus", "equal", "0"})
+HANDLED_KEYS = frozenset(COPY_KEYS + SELECT_ALL_KEYS + FIND_KEYS + tuple(ZOOM_KEYS))
 
 # The one key xedown answers for with no modifier, and only while the preview
 # is showing AND its own search bar is open -- a state the user asked for.
@@ -131,6 +152,7 @@ def route_key(
     focus_in_preview_search=False,
     search_open=False,
     no_modifier=False,
+    control_shift=False,
 ):
     """What this key press means, or None to leave it to the host.
 
@@ -147,6 +169,9 @@ def route_key(
     `focus_is_editable`, and it is what tells "our entry" apart from xed's
     find bar. `search_open` is the bar being visible in the tab being looked
     at.
+
+    `control_shift` is Ctrl and Shift held together and nothing else; the
+    only keys it can ever route are `SHIFTED_ZOOM_KEYS`.
     """
     if no_modifier:
         # The only unmodified key xedown ever answers for, and only in the one
@@ -158,6 +183,16 @@ def route_key(
         if focus_is_editable and not focus_in_preview_search:
             return None
         return KeyAction.CLOSE_SEARCH
+    if key_name in ZOOM_KEYS and (
+        control_only or (control_shift and key_name in SHIFTED_ZOOM_KEYS)
+    ):
+        # Like Find, still ours from xedown's own search entry -- a
+        # browser's find bar does not stop Ctrl+= zooming either.
+        if not previewing:
+            return None
+        if focus_is_editable and not focus_in_preview_search:
+            return None
+        return ZOOM_KEYS[key_name]
     if not control_only:
         return None
     if key_name in FIND_KEYS:

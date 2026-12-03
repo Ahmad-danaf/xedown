@@ -24,6 +24,7 @@ from . import (
     settings,
     stylesheets,
     stylewatcher,
+    zoom,
 )
 from .appearance import AppearanceWatcher
 from .document_state import DocumentState, Mode, is_markdown_path, mode_from_setting
@@ -85,6 +86,7 @@ class TabController:
         self._image_display = images.DISPLAY_PLACEHOLDER
         self._copy_buttons = True
         self._auto_refresh = True
+        self._zoom = zoom.DEFAULT
         # Set by `_apply_size_guard`. `True` until a document has been
         # measured, so nothing is withheld from a tab that has not loaded.
         self._size_allows_live_refresh = True
@@ -326,6 +328,7 @@ class TabController:
         self._refresh_delay_ms = int(store.get(settings.REFRESH_DELAY_MS))
         self._text_direction = store.get(settings.TEXT_DIRECTION)
         self._watch_external = bool(store.get(settings.WATCH_EXTERNAL_CHANGES))
+        self._zoom = store.get(settings.PREVIEW_ZOOM)
         # Read once: a desktop's text direction is fixed at login, and
         # nothing in xed signals a change to it.
         self._ui_direction = (
@@ -346,6 +349,7 @@ class TabController:
         self._connect(
             self.modebar, "build-preview-requested", self._on_build_preview_requested
         )
+        self._connect(self.modebar, "zoom-reset-requested", self._on_zoom_reset)
 
         # Before the WebView exists: the handler lives on the default web
         # context, and a page can ask for a `xedown-image:` URL the moment it
@@ -357,7 +361,9 @@ class TabController:
             on_link=self._on_link_activated,
             on_image_error=self._on_image_error,
             on_search=self._on_search_count,
+            on_zoom=self.zoom_by,
         )
+        self.preview.set_zoom(self._zoom)
         self.tab.pack_start(self.preview.widget, True, True, 0)
 
         # Packed from the trailing edge, so it sits under the preview where
@@ -493,6 +499,7 @@ class TabController:
                 self._restore_source_scroll()
                 self.view.grab_focus()
         self._update_refresh_cue()
+        self._update_zoom_cue()
         if announce:
             self._announce_mode(mode)
 
@@ -506,6 +513,57 @@ class TabController:
         key = a11y.mode_announcement_name(mode)
         if key is not None and self.modebar is not None:
             self.modebar.announce(a11y.NAMES[key])
+
+    def zoom_by(self, steps):
+        """Zoom every preview `steps` rungs in (out when negative).
+
+        Acts only while this tab's preview is the surface being looked at,
+        which is the only time Ctrl+wheel or Ctrl+= reach it anyway. The
+        level is a setting, not a property of this tab: storing it is what
+        broadcasts it to every open preview, and `_on_settings_changed`
+        applies it here like anywhere else.
+        """
+        if not self.is_previewing:
+            return
+        self._set_zoom(zoom.step(self._zoom, steps))
+
+    def reset_zoom(self):
+        """Put every preview back to 100%."""
+        if not self.is_previewing:
+            return
+        self._set_zoom(zoom.DEFAULT)
+
+    def _set_zoom(self, level):
+        if settings.get_settings().set(settings.PREVIEW_ZOOM, level):
+            # Only from the tab the reader is zooming in: every other tab
+            # changes silently, as it does for any other setting. Nothing is
+            # said at either end of the ladder, where nothing changed.
+            self.modebar.announce(f"{a11y.NAMES['prefs_zoom']} {zoom.describe(level)}")
+
+    def _on_zoom_reset(self, _bar):
+        self.reset_zoom()
+
+    def _apply_zoom(self, keep_place=True):
+        """Give the WebView the stored zoom, keeping the reader's place.
+
+        WebKit rescales the scroll offset itself, but not exactly: measured
+        on showcase.md, a page scrolled halfway sat at 44% after zooming to
+        200%. Putting the fraction back holds it at 50%.
+        """
+        if self.preview is None:
+            return
+        if keep_place and self.is_previewing:
+            fraction = self.preview.last_scroll
+            self.preview.set_zoom(self._zoom)
+            self.preview.set_scroll(fraction)
+        else:
+            self.preview.set_zoom(self._zoom)
+        self._update_zoom_cue()
+
+    def _update_zoom_cue(self):
+        """The mode bar's zoom chip, which only means anything in Preview."""
+        if self.modebar is not None:
+            self.modebar.set_zoom(self._zoom if self.is_previewing else None)
 
     def refresh_now(self):
         """Re-render the preview from the document as it is now.
@@ -1381,6 +1439,14 @@ class TabController:
             self.preview.set_metrics(
                 self._style.content_width_rem, self._style.text_size_px
             )
+
+        # Whether or not the page reloaded: the zoom belongs to the WebView,
+        # not to the page, so a reload neither carries nor loses it.
+        if settings.PREVIEW_ZOOM in changed:
+            self._zoom = store.get(settings.PREVIEW_ZOOM)
+            # After a reload the incoming page restores its own scroll; a
+            # set_scroll now would land on the outgoing one.
+            self._apply_zoom(keep_place=not reloaded)
 
         if not self._live_refresh_allowed():
             # A timer already in flight would render after the user asked for

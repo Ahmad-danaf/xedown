@@ -20,7 +20,8 @@ an HTML allowlist under a strict content security policy.
 - **Stay in xed.** Preview and source occupy the same tab and remember their
   own scroll positions.
 - **Read comfortably.** Four responsive themes follow the desktop's light or
-  dark appearance, with adjustable width and text size.
+  dark appearance, with adjustable width and text size, and browser-style
+  zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
 - **Treat Markdown as untrusted.** Content is rebuilt through an HTML
   allowlist and displayed under a strict content security policy.
 - **Control remote-image privacy.** Web images are blocked by default and can
@@ -127,6 +128,8 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Go to Markdown source | `Ctrl+Shift+2` |
 | Refresh Preview | `Ctrl+Shift+R` |
 | Find in the visible surface | `Ctrl+F` |
+| Zoom the preview in / out | `Ctrl+=` (or `Ctrl++`) / `Ctrl+-`, or `Ctrl`+scroll |
+| Reset the preview zoom to 100% | `Ctrl+0` |
 
 The mode and refresh actions also appear in xed's *View* menu.
 

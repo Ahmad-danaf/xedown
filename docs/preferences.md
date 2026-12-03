@@ -18,7 +18,8 @@ returning every preference to its shipped value.
 | Preview theme / `preview_theme` | `focused`, `repository`, `minimal`, `document` | `repository` | Complete light/dark preview design |
 | Custom stylesheet / `custom_stylesheet` | File path or `null` | `null` | CSS layered over the selected theme |
 | Content width / `content_width_rem` | 30–100 | `46` | Base reading-column width in rem |
-| Text size / `text_size_px` | 11–28 | `16` | Base document text scale in px |
+| Text size / `text_size_px` | 11–48 | `16` | Base document text scale in px |
+| Zoom / `preview_zoom` | 30–500 | `100` | Whole-preview zoom in percent, on top of text size |
 | Text direction / `text_direction` | `auto`, `ltr`, `rtl` | `auto` | Document layout direction |
 | Code-copy buttons / `code_copy_buttons` | Boolean | `true` | Copy control on fenced code blocks |
 | Automatic refresh / `auto_refresh` | Boolean | `true` | Live renders while Preview is visible |
@@ -29,6 +30,28 @@ returning every preference to its shipped value.
 
 Content width and text size are base values; each theme applies its own scale.
 See [Preview appearance](themes.md) for theme details and custom CSS limits.
+
+## Zoom
+
+Zoom scales the whole preview the way a browser does: text, code, images and
+the reading column together. It multiplies **Text size** rather than replacing
+it. Use text size for the size you always want, and zoom for the moment you
+need it bigger or smaller.
+
+With the preview showing:
+
+| Action | Keys or mouse |
+| --- | --- |
+| Zoom in | `Ctrl`+scroll up, `Ctrl+=`, `Ctrl++` or `Ctrl`+keypad `+` |
+| Zoom out | `Ctrl`+scroll down, `Ctrl+-` or `Ctrl`+keypad `-` |
+| Back to 100% | `Ctrl+0`, or click the percentage on the mode bar |
+
+Each step follows Firefox's zoom ladder: 30, 50, 67, 80, 90,
+100, 110, 120, 133, 150, 170, 200, 240, 300, 400 and 500%. A touchpad adds up
+its small scroll movements into whole steps. One zoom level applies to every
+open preview and is remembered between sessions. The mode bar shows it
+whenever it is not 100%. The zoom keys do nothing in Markdown mode, so they
+never interfere with typing.
 
 ## Modes and refreshing
 

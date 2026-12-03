@@ -22,6 +22,7 @@ PREVIEW_THEME = "preview_theme"
 CUSTOM_STYLESHEET = "custom_stylesheet"
 CONTENT_WIDTH_REM = "content_width_rem"
 TEXT_SIZE_PX = "text_size_px"
+PREVIEW_ZOOM = "preview_zoom"
 AUTO_REFRESH = "auto_refresh"
 REFRESH_DELAY_MS = "refresh_delay_ms"
 REMOTE_IMAGES = "remote_images"
@@ -125,7 +126,11 @@ SETTINGS = (
     ),
     PathSetting(CUSTOM_STYLESHEET),
     NumberSetting(CONTENT_WIDTH_REM, 46.0, 30.0, 100.0),
-    NumberSetting(TEXT_SIZE_PX, 16.0, 11.0, 28.0),
+    NumberSetting(TEXT_SIZE_PX, 16.0, 11.0, 48.0),
+    # A percentage, kept to `zoom.LEVELS`' two ends. Written here rather than
+    # imported so this module keeps no dependency on another; test_zoom.py
+    # pins the two together.
+    NumberSetting(PREVIEW_ZOOM, 100, 30, 500, integer=True),
     BoolSetting(AUTO_REFRESH, True),
     NumberSetting(REFRESH_DELAY_MS, 250, 50, 2000, integer=True),
     ChoiceSetting(REMOTE_IMAGES, ("never", "https"), "never"),

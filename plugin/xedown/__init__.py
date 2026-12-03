@@ -255,9 +255,16 @@ if _HOST_AVAILABLE:
             ).lower()
             modifiers = event.state & Gtk.accelerator_get_default_mod_mask()
             control_only = modifiers == Gdk.ModifierType.CONTROL_MASK
+            control_shift = modifiers == (
+                Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+            )
             no_modifier = modifiers == 0
             if control_only:
                 if key_name not in shortcuts.HANDLED_KEYS:
+                    return False
+            elif control_shift:
+                # Only "+", "=" and "0", on layouts that need Shift for them.
+                if key_name not in shortcuts.SHIFTED_ZOOM_KEYS:
                     return False
             elif no_modifier:
                 if key_name not in shortcuts.UNMODIFIED_KEYS:
@@ -270,6 +277,7 @@ if _HOST_AVAILABLE:
             action = shortcuts.route_key(
                 key_name,
                 control_only=control_only,
+                control_shift=control_shift,
                 no_modifier=no_modifier,
                 focus_is_editable=_focus_is_editable(focus),
                 previewing=controller is not None and controller.is_previewing,
@@ -286,6 +294,12 @@ if _HOST_AVAILABLE:
                 controller.preview.select_all()
             elif action is shortcuts.KeyAction.FIND:
                 controller.open_search()
+            elif action is shortcuts.KeyAction.ZOOM_IN:
+                controller.zoom_by(1)
+            elif action is shortcuts.KeyAction.ZOOM_OUT:
+                controller.zoom_by(-1)
+            elif action is shortcuts.KeyAction.ZOOM_RESET:
+                controller.reset_zoom()
             else:
                 controller.close_search()
             return True

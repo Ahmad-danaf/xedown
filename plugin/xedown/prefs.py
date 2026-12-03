@@ -130,6 +130,19 @@ GROUPS = (
                 page_step=4,
             ),
             Row(
+                settings.PREVIEW_ZOOM,
+                NUMBER,
+                "prefs_zoom",
+                help_text=(
+                    "Scales the whole preview, images included, on top of the "
+                    "text size. In the preview, Ctrl+scroll or Ctrl+= and "
+                    "Ctrl+- change it, and Ctrl+0 sets it back to 100%."
+                ),
+                unit="%",
+                step=10,
+                page_step=50,
+            ),
+            Row(
                 settings.TEXT_DIRECTION,
                 CHOICE,
                 "prefs_text_direction",
