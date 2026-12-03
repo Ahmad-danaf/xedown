@@ -57,6 +57,7 @@ ALL_SCENARIOS=(
   move-tab
   disable-plugin
   preview-active
+  split-active
   settings-window
   settings-configurable
   close-with-fetches-in-flight
