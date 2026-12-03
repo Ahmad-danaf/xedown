@@ -177,6 +177,15 @@ GROUPS = (
                     ("hidden", "Hide it"),
                 ),
             ),
+            Row(
+                settings.WORD_COUNT,
+                SWITCH,
+                "prefs_word_count",
+                help_text=(
+                    "On the mode bar while the preview is showing. Code "
+                    "blocks and web addresses are not counted."
+                ),
+            ),
         ),
     ),
     Group(

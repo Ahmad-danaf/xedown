@@ -24,6 +24,8 @@ Inside the preview:
   an in-page link or jumping from the outline.
 - A footnote reference shows its note when it receives focus, linked to it
   with `aria-describedby`; <kbd>Escape</kbd> closes it.
+- The preview's context menu (<kbd>Menu</kbd> or
+  <kbd>Shift</kbd>+<kbd>F10</kbd>) holds **Copy with Formatting**.
 - An image the column has shrunk joins the <kbd>Tab</kbd> order as a button
   named "View full size" plus its alt text. <kbd>Enter</kbd> or
   <kbd>Space</kbd> opens it as a dialog that takes focus; <kbd>Escape</kbd> or

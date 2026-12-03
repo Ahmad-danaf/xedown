@@ -9,15 +9,64 @@ gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("WebKit2", "4.1")
 
-from gi.repository import Gdk, GLib, Gtk, WebKit2
+from gi.repository import Gdk, Gio, GLib, Gtk, WebKit2
 
-from . import a11y, pageready, sourcesync, zoom
+from . import a11y, pageready, richcopy, sourcesync, zoom
 
 _MESSAGE_HANDLER = "xedown"
 
 
 # X11's number for the mouse's back (thumb) button.
 _BACK_BUTTON = 8
+
+
+class _FormattedClipboard:
+    """Owns the clipboard while it holds a formatted copy.
+
+    PyGObject cannot reach `gtk_clipboard_set_with_data`, which is what
+    offering more than one format through `Gtk.Clipboard` takes; GTK's
+    selection API on a widget of our own does the same job. The receiver
+    asks for `text/html` or for plain text and gets the matching half.
+    """
+
+    _HTML = 1
+    _TEXT = 2
+
+    def __init__(self):
+        self._widget = Gtk.Invisible()
+        self._html = b""
+        self._text = ""
+        self._handler = self._widget.connect("selection-get", self._on_get)
+
+    def offer(self, html, text):
+        clipboard = Gdk.SELECTION_CLIPBOARD
+        self._html = html.encode("utf-8")
+        self._text = text
+        if not Gtk.selection_owner_set(
+            self._widget, clipboard, Gtk.get_current_event_time()
+        ):
+            return False
+        Gtk.selection_clear_targets(self._widget, clipboard)
+        Gtk.selection_add_target(
+            self._widget, clipboard, Gdk.Atom.intern("text/html", False), self._HTML
+        )
+        for name in ("UTF8_STRING", "text/plain;charset=utf-8", "text/plain", "STRING"):
+            Gtk.selection_add_target(
+                self._widget, clipboard, Gdk.Atom.intern(name, False), self._TEXT
+            )
+        return True
+
+    def _on_get(self, _widget, data, info, _time):
+        if info == self._HTML:
+            data.set(Gdk.Atom.intern("text/html", False), 8, self._html)
+        else:
+            data.set_text(self._text, -1)
+
+    def destroy(self):
+        if self._handler:
+            self._widget.disconnect(self._handler)
+            self._handler = None
+        self._widget.destroy()
 
 
 class PreviewView:
@@ -132,6 +181,17 @@ class PreviewView:
         self._button_handler_id = self.widget.connect(
             "button-press-event", self._on_button_press
         )
+        # "Copy with Formatting" in the context menu. The clipboard owner is
+        # made on first use: most previews never copy anything.
+        self._formatted_clipboard = None
+        self._copy_formatted_action = Gio.SimpleAction.new(
+            "xedown-copy-formatted", None
+        )
+        self._copy_formatted_action.connect(
+            "activate", lambda *_args: self.copy_formatted(self._copy_whole)
+        )
+        # What the menu item said: the selection, or the whole document.
+        self._copy_whole = True
 
     def load_document(self, html, base_uri=None, restore_scroll=0.0, restore_line=None):
         """Load a complete page. Resets scroll reporting.
@@ -506,12 +566,60 @@ class PreviewView:
                     WebKit2.ContextMenuAction.COPY
                 )
             )
+        self._copy_whole = not hit_test.context_is_selection()
+        menu.append(
+            WebKit2.ContextMenuItem.new_from_gaction(
+                self._copy_formatted_action,
+                (
+                    "Copy Document with Formatting"
+                    if self._copy_whole
+                    else "Copy with Formatting"
+                ),
+                None,
+            )
+        )
         menu.append(
             WebKit2.ContextMenuItem.new_from_stock_action(
                 WebKit2.ContextMenuAction.SELECT_ALL
             )
         )
         return False
+
+    def copy_formatted(self, whole=False):
+        """Put the selection -- or the whole document, when `whole` or when
+        nothing is selected -- on the clipboard as HTML and plain text, to
+        paste with its formatting elsewhere.
+
+        The page only gathers the fragment; cleaning it is `richcopy`'s, and
+        the clipboard is written here, in the UI process -- the page still
+        has no clipboard access of its own.
+        """
+        script = (
+            "window.xedown ? window.xedown.copyFragment("
+            + json.dumps(bool(whole))
+            + ") : '\"\"'"
+        )
+
+        def finish(view, result):
+            try:
+                if hasattr(view, "evaluate_javascript_finish"):
+                    value = view.evaluate_javascript_finish(result)
+                else:
+                    value = view.run_javascript_finish(result).get_js_value()
+                fragment = json.loads(value.to_string())
+            except (GLib.Error, ValueError, TypeError):
+                return
+            built = richcopy.build(fragment)
+            if built is None:
+                return
+            if self._formatted_clipboard is None:
+                self._formatted_clipboard = _FormattedClipboard()
+            self._formatted_clipboard.offer(*built)
+
+        if hasattr(self.widget, "evaluate_javascript"):
+            self.widget.evaluate_javascript(script, -1, None, None, None, finish)
+        else:
+            self.widget.run_javascript(script, None, finish)
 
     def _as_link_target(self, uri):
         """Recover a bare `#fragment` for an in-page anchor click.
@@ -596,6 +704,9 @@ class PreviewView:
         self._button_handler_id = None
         self._message_handler_id = None
         self._content_manager.unregister_script_message_handler(_MESSAGE_HANDLER)
+        if self._formatted_clipboard is not None:
+            self._formatted_clipboard.destroy()
+            self._formatted_clipboard = None
         self.on_link = None
         self.on_image_error = None
         self.on_search = None

@@ -10,7 +10,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GObject, Gtk
 
 from . import a11y, linkcheck, zoom
-from .document_state import Mode
+from .document_state import Mode, shows_preview
 
 _STYLE = b"""
 .xedown-modebar {
@@ -237,6 +237,21 @@ class ModeBar(Gtk.Box):
         )
         self.pack_end(self.broken_links_button, False, False, 0)
 
+        # Innermost, and only when asked for in Preferences: a quiet line of
+        # text, not a control. It describes the rendered document, so it is
+        # shown only while the preview is.
+        self._reading_label = Gtk.Label()
+        self._reading_label.set_no_show_all(True)
+        self._reading_label.get_style_context().add_class("dim-label")
+        self._reading_label.set_tooltip_text(
+            "Reading time at about 230 words a minute. Code blocks and web "
+            "addresses are not counted."
+        )
+        self._reading_label.set_margin_end(6)
+        self._reading_text = ""
+        self._reading_mode = None
+        self.pack_end(self._reading_label, False, False, 0)
+
         self.set_mode(Mode.PREVIEW)
 
     @staticmethod
@@ -272,6 +287,21 @@ class ModeBar(Gtk.Box):
         for candidate, button in self._buttons.items():
             button.set_active(candidate is mode)
         self._updating = False
+        self._reading_mode = mode
+        self._show_reading()
+
+    def set_reading(self, words):
+        """Show the word count and reading time, or "" to hide it."""
+        self._reading_text = words
+        self._reading_label.set_text(words)
+        self._show_reading()
+
+    def _show_reading(self):
+        self._reading_label.set_visible(
+            bool(self._reading_text)
+            and self._reading_mode is not None
+            and shows_preview(self._reading_mode)
+        )
 
     def has_focus_inside(self):
         """True when keyboard focus is on one of this bar's own mode buttons.

@@ -62,6 +62,7 @@ NAMES = {
     "prefs_text_direction": "Text direction",
     "prefs_copy_buttons": "Show a copy button on code blocks",
     "prefs_front_matter": "Front matter",
+    "prefs_word_count": "Show word count and reading time",
     "prefs_auto_refresh": "Update the preview automatically",
     "prefs_refresh_delay": "Wait before updating",
     "prefs_remote_images": "Load images from websites",

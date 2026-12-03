@@ -12,6 +12,7 @@ from . import (
     images,
     linkcheck,
     links,
+    readingstats,
     remoteimages,
     settings,
     stylesheets,
@@ -135,8 +136,12 @@ def render_fragment(
     for_export=False,
     portable=False,
     front_matter=None,
+    count_words=False,
 ):
     """Convert Markdown to sanitized body HTML with absolute URIs.
+
+    `count_words` fills `stats.reading` for the mode bar's optional label;
+    off unless that label is, since it is a second pass over the document.
 
     `front_matter` is the setting's value (folded, shown or hidden); None,
     or anything it does not recognise, is its default.
@@ -176,6 +181,8 @@ def render_fragment(
         # The preview's render only: a printout or an export has no mode
         # bar to report to.
         stats.broken_links = linkcheck.find_broken(raw, base_dir)
+        if count_words:
+            stats.reading = readingstats.measure(raw)
 
     def resolve(_attribute_name, value):
         if value.startswith("#"):
@@ -251,6 +258,7 @@ def render_document(
     purpose=PURPOSE_PREVIEW,
     document_path=None,
     front_matter=None,
+    count_words=False,
 ):
     """Build the complete preview page. Never raises — failures become a page.
 
@@ -316,6 +324,7 @@ def render_document(
             stats=stats,
             portable=purpose != PURPOSE_PREVIEW,
             front_matter=front_matter,
+            count_words=count_words,
         )
         stylesheet, theme_identifier = stylesheets.assemble(style, dark=dark)
         preview_js = vendoring.read_resource("preview.js")

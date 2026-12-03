@@ -23,6 +23,7 @@ from . import (
     modestore,
     outline,
     perflimits,
+    readingstats,
     remoteimages,
     renderer,
     settings,
@@ -120,6 +121,7 @@ class TabController:
         self._style = None
         self._image_display = images.DISPLAY_PLACEHOLDER
         self._front_matter = None
+        self._word_count = False
         self._copy_buttons = True
         self._auto_refresh = True
         self._zoom = zoom.DEFAULT
@@ -435,6 +437,7 @@ class TabController:
         # fetch policy and is read per render by `_fetch_remote`.
         self._image_display = images.coerce_display(store.get(settings.IMAGE_FALLBACK))
         self._front_matter = store.get(settings.FRONT_MATTER)
+        self._word_count = bool(store.get(settings.WORD_COUNT))
         self._copy_buttons = bool(store.get(settings.CODE_COPY_BUTTONS))
         self._auto_refresh = bool(store.get(settings.AUTO_REFRESH))
         self._refresh_delay_ms = int(store.get(settings.REFRESH_DELAY_MS))
@@ -2077,6 +2080,7 @@ class TabController:
                 fetch_remote=self._fetch_remote(),
                 stats=stats,
                 front_matter=self._front_matter,
+                count_words=self._word_count,
             )
             # Inside the try with the render: under `auto` this reads the
             # same text, and a failure here must land on the same error page
@@ -2133,6 +2137,7 @@ class TabController:
                 fetch_remote=self._fetch_remote(),
                 stats=stats,
                 front_matter=self._front_matter,
+                count_words=self._word_count,
             )
         base_dir = self._base_dir()
         self.preview.load_document(
@@ -2303,8 +2308,10 @@ class TabController:
         previous_display = self._image_display
         previous_direction = self._text_direction
         previous_front_matter = self._front_matter
+        previous_word_count = self._word_count
         self._image_display = images.coerce_display(store.get(settings.IMAGE_FALLBACK))
         self._front_matter = store.get(settings.FRONT_MATTER)
+        self._word_count = bool(store.get(settings.WORD_COUNT))
         self._copy_buttons = bool(store.get(settings.CODE_COPY_BUTTONS))
         was_auto = self._auto_refresh
         self._auto_refresh = bool(store.get(settings.AUTO_REFRESH))
@@ -2400,6 +2407,7 @@ class TabController:
             self._image_display != previous_display
             or self._text_direction != previous_direction
             or self._front_matter != previous_front_matter
+            or self._word_count != previous_word_count
         ) and not refreshed:
             if self._built and self._showing_preview:
                 self._refresh_body_now()
@@ -2457,6 +2465,11 @@ class TabController:
         self._broken_links_text = None
         if self.modebar is not None:
             self.modebar.set_broken_links(len(self._broken_links))
+            self.modebar.set_reading(
+                readingstats.summary(stats.reading)
+                if stats.rendered and self._word_count
+                else ""
+            )
 
     def _on_load_images_requested(self, _bar):
         """The reader has chosen to load this document's remote images.

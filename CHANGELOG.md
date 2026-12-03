@@ -8,6 +8,20 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Copy with formatting. Right-click the preview for **Copy with
+  Formatting** (the selection) or **Copy Document with Formatting**
+  (everything), and paste into an email, Google Docs or LibreOffice with
+  headings, emphasis, lists, tables, links and code intact. Images from your
+  own disk travel inside the copy; an image from the web is left as its
+  description, so nothing is fetched by whoever pastes it. Links to other
+  files on your machine and to places inside the document keep their text
+  but stop being links, because they would lead nowhere from there.
+  Programs that take only plain text get a tidy plain-text version.
+- Word count and reading time. Turn on *Preferences → Show word count and
+  reading time* for a quiet "1,240 words · 6 min read" on the mode bar while
+  the preview is showing. Code blocks, web addresses and front matter are
+  not counted; Chinese and Japanese text is counted by character.
+
 - Back after a jump. After following a link inside the document — a table
   of contents entry, a footnote, a heading anchor — or jumping from the
   outline or the broken-link list, Alt+Left or the mouse's back button in

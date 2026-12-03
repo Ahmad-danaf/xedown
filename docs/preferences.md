@@ -22,6 +22,7 @@ returning every preference to its shipped value.
 | Zoom / `preview_zoom` | 30–500 | `100` | Whole-preview zoom in percent, on top of text size |
 | Text direction / `text_direction` | `auto`, `ltr`, `rtl` | `auto` | Document layout direction |
 | Code-copy buttons / `code_copy_buttons` | Boolean | `true` | Copy control on fenced code blocks |
+| Word count / `word_count` | Boolean | `false` | Word count and reading time on the mode bar while the preview is showing |
 | Front matter / `front_matter` | `folded`, `shown`, `hidden` | `folded` | How a YAML block between `---` lines at the top of a file appears, in the preview, printing and export |
 | Automatic refresh / `auto_refresh` | Boolean | `true` | Live renders while Preview is visible |
 | Refresh delay / `refresh_delay_ms` | 50–2000 | `250` | Debounce in milliseconds before an automatic render |

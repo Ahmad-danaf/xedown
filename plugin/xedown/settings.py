@@ -29,6 +29,7 @@ REMOTE_IMAGES = "remote_images"
 IMAGE_FALLBACK = "image_fallback"
 CODE_COPY_BUTTONS = "code_copy_buttons"
 FRONT_MATTER = "front_matter"
+WORD_COUNT = "word_count"
 TEXT_DIRECTION = "text_direction"
 WATCH_EXTERNAL_CHANGES = "watch_external_changes"
 
@@ -138,6 +139,7 @@ SETTINGS = (
     ChoiceSetting(IMAGE_FALLBACK, ("placeholder", "alt", "hidden"), "placeholder"),
     BoolSetting(CODE_COPY_BUTTONS, True),
     ChoiceSetting(FRONT_MATTER, ("folded", "shown", "hidden"), "folded"),
+    BoolSetting(WORD_COUNT, False),
     ChoiceSetting(TEXT_DIRECTION, ("auto", "ltr", "rtl"), "auto"),
     BoolSetting(WATCH_EXTERNAL_CHANGES, True),
 )

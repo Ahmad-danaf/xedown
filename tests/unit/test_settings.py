@@ -24,6 +24,7 @@ def test_every_setting_has_the_documented_default():
         "image_fallback": "placeholder",
         "code_copy_buttons": True,
         "front_matter": "folded",
+        "word_count": False,
         "text_direction": "auto",
         "watch_external_changes": True,
     }

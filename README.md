@@ -91,6 +91,9 @@ between supported, expected, and unverified configurations.
   and jumps to each one. Web addresses are never checked.
 - Takes you back after a jump with Alt+Left, previews a footnote when you
   point at it, and opens a shrunk image full size.
+- Copies the selection or the whole document with its formatting, to paste
+  into an email, Google Docs or LibreOffice.
+- Optionally shows a word count and reading time.
 - Opens web links in the default browser, Markdown links in xed, and asks
   before handing potentially executable local files to the desktop.
 - Follows changes made by git, a terminal, another editor, or a coding agent
@@ -159,6 +162,8 @@ exporting are in its *File* menu, above xed's own *Print*.
   are kept in step the same way, so they agree at block boundaries and are
   approximate within a block.
 - Printouts and PDFs have no page numbers or running headers.
+- A formatted copy is held by xed: once xed closes, it can be pasted only
+  if a clipboard manager kept it.
 - The broken-link report checks local files and in-page anchors only. A link
   to a web page, or to an anchor inside another file, is never checked.
 - An exported web page carries local images inside it. An image from the web

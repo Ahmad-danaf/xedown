@@ -1586,6 +1586,49 @@
     reportOverlay();
   }
 
+  /* --- Copy with formatting -------------------------------------------
+     The selection -- or the whole document, when asked for or when nothing
+     in it is selected -- as HTML for the host to clean and put on the
+     clipboard. Only what means something here is taken out on this side:
+     buttons, a code block's hint, front matter, a broken image's message
+     (it names a path on this machine), and any image the receiver could
+     only fetch from the web, which leaves its alt text. Everything else is
+     the host's job. */
+  function copyFragment(whole) {
+    var root = content();
+    if (!root) { return JSON.stringify(""); }
+    var holder = document.createElement("div");
+    var selection = window.getSelection();
+    var used = false;
+    if (!whole && selection && !selection.isCollapsed) {
+      for (var i = 0; i < selection.rangeCount; i++) {
+        var range = selection.getRangeAt(i);
+        if (!root.contains(range.commonAncestorContainer)) { continue; }
+        holder.appendChild(range.cloneContents());
+        used = true;
+      }
+    }
+    if (!used) {
+      for (var child = root.firstChild; child; child = child.nextSibling) {
+        holder.appendChild(child.cloneNode(true));
+      }
+    }
+    var drop = holder.querySelectorAll(
+      "button, .xedown-code-hint, .front-matter, .xedown-image-error");
+    for (var j = 0; j < drop.length; j++) {
+      if (drop[j].parentNode) { drop[j].parentNode.removeChild(drop[j]); }
+    }
+    var images = holder.querySelectorAll("img");
+    for (var k = 0; k < images.length; k++) {
+      var src = images[k].getAttribute("src") || "";
+      if (!/^(file:|data:image\/)/i.test(src)) {
+        images[k].parentNode.replaceChild(
+          document.createTextNode(images[k].getAttribute("alt") || ""), images[k]);
+      }
+    }
+    return JSON.stringify(holder.innerHTML);
+  }
+
   /* A zoom changes the viewport in CSS pixels, which can tip a block either
      way; so can any resize the per-block observer would not see. The same
      goes for whether an image is shrunk. */
@@ -1624,6 +1667,7 @@
     scrollToAnchor: scrollToAnchor,
     rememberPlace: rememberPlace,
     dismiss: dismiss,
+    copyFragment: copyFragment,
     goBack: goBack,
     setMetrics: setMetrics,
     setConfig: setConfig,

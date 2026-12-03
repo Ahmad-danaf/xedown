@@ -281,6 +281,9 @@ explained inline below.
 | 177 | Open the outline (`Ctrl+Shift+O`), choose a heading far down, then press `Alt+Left` in the preview | Back where you were before choosing it |
 | 178 | Point at a footnote number for a moment; then Tab to one; press Escape | Its note appears in a small card beside it (in your theme's colours, light and dark), without its ↩ link; Escape closes it |
 | 179 | In a document with a screenshot wider than the column, point at it, click, then press Escape; Tab to it and press Enter, then Enter again | A zoom pointer; the image opens as large as the pane allows over a dimmed page, and the page behind does not scroll; Escape or Enter closes it with focus back on the image. A small image and a linked badge show no zoom pointer, and the badge still opens its link |
+| 180 | In `tests/fixtures/showcase.md`, right-click the preview with nothing selected, choose **Copy Document with Formatting**, and paste into LibreOffice Writer and into a Gmail or Google Docs window | Headings, bold, lists, tables, links and code blocks arrive formatted, in the receiver's own fonts, not the theme's colours; a local image is pasted with them; no "Copy" button labels, no front matter, no ↩ links |
+| 181 | Select one paragraph, right-click it, choose **Copy with Formatting**, and paste into a plain-text editor and into LibreOffice | Only that paragraph, as plain text in the first and formatted in the second |
+| 182 | Turn on *Preferences → Show word count and reading time*; switch between Preview, Markdown and Split, and type a few words side by side | A dimmed "N words · M min read" at the end of the mode bar in Preview and Split, gone in Markdown; side by side the count follows your typing |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'
