@@ -8,12 +8,23 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Broken-link report. When a document has links that point at nothing, the
+  mode bar says so ("3 broken links"); click it for the list, and choose one
+  to jump to it, in the preview or in the source. It covers links to local
+  files and folders that do not exist, local images that do not exist, and
+  `#anchors` that match no heading or anchor in the document. Only this
+  machine is looked at: a web address is never checked, and nothing is
+  fetched. Edited since the preview last rendered, the list is the document
+  as it is now.
+
 - Front matter. A YAML block between `---` lines at the very top of a file
   (Jekyll, Hugo, Astro, Obsidian, MkDocs) is shown as one muted
   *Front matter* line that opens to its fields, instead of two rules and a
   paragraph of `key: value` text. Flat `key: value` fields are listed as a
   table; anything else (lists, nesting, comments) is shown exactly as
-  written, in a code block. Nothing parses the YAML.
+  written, in a code block. Nothing parses the YAML. *Preferences → Front
+  matter* can show it open instead, or hide it altogether; the choice holds
+  for the preview, printing and export.
 
 - GitHub alerts. A quote that starts with `[!NOTE]`, `[!TIP]`,
   `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own line is drawn as a
@@ -85,6 +96,11 @@ All notable user-facing changes are documented here. The format follows
 
 ### Fixed
 
+- Heading ids are now GitHub's, so a table of contents written for GitHub
+  works in the preview. A heading with punctuation in it, such as
+  *Calendar & Contacts* (`#calendar--contacts`), or with accented letters,
+  such as *Café* (`#café`), used to get a different id, and clicking a link
+  to it did nothing.
 - Two quotes separated by a blank line were drawn as one quotation. A blank
   line now ends a quote, as on GitHub; an empty `>` line still keeps one
   quotation together.

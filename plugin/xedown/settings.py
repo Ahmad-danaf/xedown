@@ -28,6 +28,7 @@ REFRESH_DELAY_MS = "refresh_delay_ms"
 REMOTE_IMAGES = "remote_images"
 IMAGE_FALLBACK = "image_fallback"
 CODE_COPY_BUTTONS = "code_copy_buttons"
+FRONT_MATTER = "front_matter"
 TEXT_DIRECTION = "text_direction"
 WATCH_EXTERNAL_CHANGES = "watch_external_changes"
 
@@ -136,6 +137,7 @@ SETTINGS = (
     ChoiceSetting(REMOTE_IMAGES, ("never", "https"), "never"),
     ChoiceSetting(IMAGE_FALLBACK, ("placeholder", "alt", "hidden"), "placeholder"),
     BoolSetting(CODE_COPY_BUTTONS, True),
+    ChoiceSetting(FRONT_MATTER, ("folded", "shown", "hidden"), "folded"),
     ChoiceSetting(TEXT_DIRECTION, ("auto", "ltr", "rtl"), "auto"),
     BoolSetting(WATCH_EXTERNAL_CHANGES, True),
 )

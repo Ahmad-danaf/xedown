@@ -15,6 +15,7 @@ placed it there.
 import bisect
 import importlib
 import re
+import unicodedata
 from collections import namedtuple
 from xml.etree.ElementTree import Element, SubElement
 
@@ -54,6 +55,13 @@ _ALERT_MARKER = re.compile(
 FrontMatter = namedtuple("FrontMatter", "end fields raw")
 
 FRONT_MATTER_CLASS = "front-matter"
+
+# The `front_matter` setting's three values: one closed line, the fields
+# shown open, or nothing at all. Hidden still takes the block off the top,
+# so it never reads as rules and a paragraph either.
+FRONT_MATTER_FOLDED = "folded"
+FRONT_MATTER_SHOWN = "shown"
+FRONT_MATTER_HIDDEN = "hidden"
 FRONT_MATTER_SUMMARY = "Front matter"
 
 _FRONT_MATTER_OPEN = "---"
@@ -106,6 +114,26 @@ def parse_front_matter(lines):
         return FrontMatter(close + 1, None, raw)
     fields = [(m.group(1), _unquote(m.group(2) or "")) for m in matches]
     return FrontMatter(close + 1, fields, raw)
+
+
+def github_slug(value, separator="-"):
+    """A heading's id as GitHub makes it, so `#links` written for GitHub land.
+
+    Lowercased; every character that is not a letter, a number, a combining
+    mark, `-`, `_` or a space removed; then each space replaced, one for
+    one. Nothing is collapsed or folded: `Calendar & Contacts` is
+    `calendar--contacts` and `Café` keeps its accent, where the vendored
+    `toc.slugify` gives `calendar-contacts` and `cafe`, and a table of
+    contents written for GitHub went nowhere. Passed to `toc` through its
+    own `slugify` setting (`renderer._EXTENSION_CONFIGS`); duplicates are
+    still numbered by `toc`, as `_1`, where GitHub writes `-1`.
+    """
+    kept = "".join(
+        char
+        for char in value.lower()
+        if char in "-_ " or unicodedata.category(char)[0] in "LNM"
+    )
+    return kept.replace(" ", separator)
 
 
 # Mirrors `markdown.extensions.toc.IDCOUNT_RE` exactly. Duplicated rather
@@ -573,8 +601,12 @@ class SourceLineIndex:
         return positions[at] if at < len(positions) else None
 
 
-def make_extensions(markdown_module, source_lines=True):
+def make_extensions(
+    markdown_module, source_lines=True, front_matter=FRONT_MATTER_FOLDED
+):
     """Return xedown's extension instances, bound to `markdown_module`.
+
+    `front_matter` is one of the `FRONT_MATTER_*` values.
 
     `source_lines` stamps each top-level block with the buffer line it starts
     on (`SOURCE_LINE_ATTRIBUTE`). It is on for every real render; turning it
@@ -860,11 +892,15 @@ def make_extensions(markdown_module, source_lines=True):
             found = getattr(self.md, "xedown_front_matter", None)
             if found is None or (found.fields == [] and not found.raw):
                 return
+            if front_matter == FRONT_MATTER_HIDDEN:
+                return
             wrapper = Element("div")
             wrapper.set("class", FRONT_MATTER_CLASS)
             if tracker is not None:
                 wrapper.set(SOURCE_LINE_ATTRIBUTE, "0")
             details = SubElement(wrapper, "details")
+            if front_matter == FRONT_MATTER_SHOWN:
+                details.set("open", "open")
             summary = SubElement(details, "summary")
             summary.text = AtomicString(FRONT_MATTER_SUMMARY)
             if found.fields is not None:

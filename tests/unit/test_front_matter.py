@@ -160,3 +160,56 @@ def test_the_pipeline_keeps_it_and_every_line_number_after_it():
         'data-source-line="4"' in html and "<h1" in html
     )
     assert 'data-source-line="6"' in html
+
+
+# -- the setting ---------------------------------------------------------------
+
+
+def _fragment(front_matter):
+    return renderer.render_fragment(
+        "---\ntitle: Hi\n---\n\nBody.", front_matter=front_matter
+    )
+
+
+def test_folded_is_the_default_and_closed():
+    for value in (None, "folded", "nonsense"):
+        html = _fragment(value)
+        assert "<details>" in html and "open" not in html
+
+
+def test_shown_opens_it():
+    assert "<details open" in _fragment("shown")
+
+
+def test_hidden_shows_nothing_and_still_takes_the_block_off():
+    html = _fragment("hidden")
+    assert "front-matter" not in html
+    assert "title" not in html
+    assert "<hr" not in html
+    assert '<p data-source-line="4">Body.</p>' in html
+
+
+def test_export_follows_the_setting(tmp_path):
+    from xedown import export
+
+    page = export.build_html(
+        "---\ntitle: Hi\n---\n\nBody.",
+        base_dir=str(tmp_path),
+        document_path=str(tmp_path / "x.md"),
+        highlighted=[],
+        front_matter="hidden",
+    )
+    assert "front-matter" not in page.split("<body", 1)[1]
+
+
+def test_the_setting_has_three_values_and_a_row():
+    from xedown import a11y, prefs, settings
+
+    setting = settings.by_name(settings.FRONT_MATTER)
+    assert setting.choices == ("folded", "shown", "hidden")
+    assert setting.default == "folded"
+    rows = {row.setting: row for row in prefs.rows()}
+    assert [value for value, _ in rows[settings.FRONT_MATTER].choices] == list(
+        setting.choices
+    )
+    assert a11y.NAMES["prefs_front_matter"]

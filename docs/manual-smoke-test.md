@@ -272,6 +272,11 @@ explained inline below.
 | 168 | Print the showcase to PDF, and export it as HTML and open that in a browser | The five callouts keep their colours, icons and titles in both |
 | 169 | Make a scratch Markdown file that starts with `---`, `title: Hi`, `tags: [a, b]`, `---`, then a heading and a paragraph; preview it, then open *Front matter* | One muted *Front matter* line above the heading, no rules and no `title: Hi` paragraph; opened, it lists *title* and *tags* with their values. Switching to Markdown mode and back keeps your place |
 | 170 | In the same file, change the tags to a list (`tags:`, then `  - a` and `  - b` on their own lines) | *Front matter* now opens to the block exactly as written, in a code block; nothing else on the page moves |
+| 171 | Make a scratch Markdown file beside an existing one with `[ok](existing.md)`, `[gone](missing.md)`, `![logo](none.png)`, `## Calendar & Contacts`, `[toc](#calendar--contacts)` and `[bad](#nowhere)`; preview it | The mode bar shows "3 broken links"; the `[toc]` link is not among them, and clicking it in the preview scrolls to the heading |
+| 172 | Click "3 broken links", then choose each entry in turn, once in Preview and once in Markdown mode | The list names each link's text and target with what is wrong; choosing one closes the list and takes you to that line, in the pane you are in |
+| 173 | In Markdown mode fix one of them, then click the chip again; then fix the rest | The list has two entries, and the chip says "2 broken links"; with none left the chip disappears and clicking does nothing |
+| 174 | With the file from row 169 in Preview, set *Preferences → Front matter* to **Show the fields**, then **Hide it**, then back to **One line that opens to the fields** | The preview changes in place each time without losing your scroll: open with its fields, then gone (the heading is first, no rules), then one closed line again |
+| 175 | With **Hide it** set, print to PDF and export as a web page | Neither has any trace of the front matter |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

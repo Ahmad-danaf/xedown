@@ -273,6 +273,7 @@ _HOST_MODULES_SETTING_NAMES = (
     "searchbar.py",
     "preview.py",
     "controller.py",
+    "linkpopover.py",
 )
 
 # `(?<![\w])` keeps this from matching inside `new_from_icon_name(` (its own

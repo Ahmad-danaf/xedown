@@ -80,13 +80,15 @@ between supported, expected, and unverified configurations.
 - Renders headings, emphasis, lists, task lists, tables, blockquotes,
   GitHub alerts (`> [!NOTE]` and the rest), footnotes, attribute lists, links,
   local images, inline code, and fenced code. YAML front matter folds into one
-  line that opens to its fields.
+  line that opens to its fields (or, by preference, shows open or hides).
 - Bundles syntax highlighting for 31 common languages; unknown fences remain
   readable as styled plain code.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and
   optional case sensitivity.
 - Lists the document's headings in a filterable outline, and jumps to one in
   either mode.
+- Reports links, images and `#anchors` that point at nothing on this machine,
+  and jumps to each one. Web addresses are never checked.
 - Opens web links in the default browser, Markdown links in xed, and asks
   before handing potentially executable local files to the desktop.
 - Follows changes made by git, a terminal, another editor, or a coding agent
@@ -154,6 +156,8 @@ exporting are in its *File* menu, above xed's own *Print*.
   are kept in step the same way, so they agree at block boundaries and are
   approximate within a block.
 - Printouts and PDFs have no page numbers or running headers.
+- The broken-link report checks local files and in-page anchors only. A link
+  to a web page, or to an anchor inside another file, is never checked.
 - An exported web page carries local images inside it. An image from the web
   is kept as its address only when remote images are allowed for that
   document, and then whoever opens the file loads it from its host;

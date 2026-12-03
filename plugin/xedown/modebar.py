@@ -9,7 +9,7 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gdk, GObject, Gtk
 
-from . import a11y, zoom
+from . import a11y, linkcheck, zoom
 from .document_state import Mode
 
 _STYLE = b"""
@@ -70,6 +70,7 @@ class ModeBar(Gtk.Box):
         "build-preview-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "zoom-reset-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "outline-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "broken-links-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     def __init__(self):
@@ -210,6 +211,32 @@ class ModeBar(Gtk.Box):
         )
         self.pack_end(self._zoom_button, False, False, 0)
 
+        # Inward of the zoom. A quiet chip, like the others: a broken link
+        # is something to fix before pushing, not an error in the preview.
+        # Clicking it lists them.
+        self.broken_links_button = Gtk.Button()
+        self.broken_links_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.broken_links_button.set_no_show_all(True)
+        self._broken_links_label = Gtk.Label()
+        content = Gtk.Box(spacing=6)
+        content.pack_start(
+            Gtk.Image.new_from_icon_name(
+                "dialog-warning-symbolic", Gtk.IconSize.SMALL_TOOLBAR
+            ),
+            False,
+            False,
+            0,
+        )
+        content.pack_start(self._broken_links_label, False, False, 0)
+        content.show_all()
+        self.broken_links_button.add(content)
+        self.broken_links_button.set_tooltip_text("List them and jump to one")
+        self._name(self.broken_links_button, a11y.NAMES["broken_links"])
+        self.broken_links_button.connect(
+            "clicked", lambda _b: self.emit("broken-links-requested")
+        )
+        self.pack_end(self.broken_links_button, False, False, 0)
+
         self.set_mode(Mode.PREVIEW)
 
     @staticmethod
@@ -336,6 +363,20 @@ class ModeBar(Gtk.Box):
             )
         self._remote_label.set_visible(showing)
         self._remote_button.set_visible(showing)
+
+    def set_broken_links(self, count):
+        """Show how many links in the document point at nothing, or hide.
+
+        The count is in the accessible name as well as the label, for the
+        same reason as the remote-images chip: its appearing is the news.
+        """
+        words = linkcheck.summary(count)
+        if words:
+            self._broken_links_label.set_text(words)
+            accessible = self.broken_links_button.get_accessible()
+            if accessible is not None:
+                accessible.set_name(f"{a11y.NAMES['broken_links']}: {words}")
+        self.broken_links_button.set_visible(bool(words))
 
     def set_large_document(self, size_label):
         """Offer to build a deferred preview, or hide the offer.

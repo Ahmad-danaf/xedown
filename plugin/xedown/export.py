@@ -302,6 +302,7 @@ def build_html(
     ui_direction=direction.LTR,
     lang=None,
     remote_images=False,
+    front_matter=None,
 ):
     """The complete exported file for `text`.
 
@@ -319,7 +320,11 @@ def build_html(
     from . import renderer
 
     body = renderer.render_fragment(
-        text, base_dir=base_dir, fetch_remote=remote_images, for_export=True
+        text,
+        base_dir=base_dir,
+        fetch_remote=remote_images,
+        for_export=True,
+        front_matter=front_matter,
     )
     body = splice_highlighted_code(body, highlighted)
     light, dark, identifier = export_stylesheets(style)

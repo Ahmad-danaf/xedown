@@ -1103,3 +1103,30 @@ def test_the_quote_override_is_the_only_quote_processor():
         for i, p in enumerate(md.parser.blockprocessors)
         if type(p).__name__ == "SeparateBlockQuoteProcessor"
     )
+
+
+@pytest.mark.parametrize(
+    "heading, slug",
+    [
+        ("Calendar & Contacts", "calendar--contacts"),
+        ("Data Ingestion / ETL", "data-ingestion--etl"),
+        ("Café", "café"),
+        ("Hello, World!", "hello-world"),
+        ("C++ & C#", "c--c"),
+        ("under_score and-dash", "under_score-and-dash"),
+        ("Emoji 🎉 here", "emoji--here"),
+        ("Version 2.0", "version-20"),
+        ("مرحبا بالعالم", "مرحبا-بالعالم"),
+    ],
+)
+def test_heading_ids_are_githubs(heading, slug):
+    from xedown.mdext import github_slug
+
+    assert github_slug(heading) == slug
+
+
+def test_the_renderer_uses_githubs_heading_ids():
+    from xedown import renderer
+
+    html = renderer.render_fragment("## Calendar & Contacts")
+    assert 'id="calendar--contacts"' in html

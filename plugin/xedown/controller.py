@@ -41,6 +41,7 @@ from .document_state import (
     toggled,
 )
 from .filewatch import FileWatch
+from .linkpopover import BrokenLinksPopover
 from .links import LinkAction, classify_link
 from .modebar import ModeBar
 from .outlinepopover import OutlinePopover
@@ -109,6 +110,7 @@ class TabController:
         self._dark = False
         self._style = None
         self._image_display = images.DISPLAY_PLACEHOLDER
+        self._front_matter = None
         self._copy_buttons = True
         self._auto_refresh = True
         self._zoom = zoom.DEFAULT
@@ -145,6 +147,11 @@ class TabController:
         self._outline_popover = None
         self._outline_headings = []
         self._outline_text = None
+        # The broken-link report: what the last look found, the text it
+        # looked at, and its list, built on first use.
+        self._broken_links = []
+        self._broken_links_text = None
+        self._broken_links_popover = None
         self._paper_page = None
         self._print_job = None
         self._export_notice = None
@@ -261,6 +268,11 @@ class TabController:
             self._outline_popover = None
         self._outline_headings = []
         self._outline_text = None
+        if self._broken_links_popover is not None:
+            self._broken_links_popover.destroy()
+            self._broken_links_popover = None
+        self._broken_links = []
+        self._broken_links_text = None
         if self._export_notice is not None:
             self._export_notice.destroy_notice()
             self._export_notice = None
@@ -413,6 +425,7 @@ class TabController:
         # place of an image that is not being displayed, the second is the
         # fetch policy and is read per render by `_fetch_remote`.
         self._image_display = images.coerce_display(store.get(settings.IMAGE_FALLBACK))
+        self._front_matter = store.get(settings.FRONT_MATTER)
         self._copy_buttons = bool(store.get(settings.CODE_COPY_BUTTONS))
         self._auto_refresh = bool(store.get(settings.AUTO_REFRESH))
         self._refresh_delay_ms = int(store.get(settings.REFRESH_DELAY_MS))
@@ -441,6 +454,9 @@ class TabController:
         )
         self._connect(self.modebar, "zoom-reset-requested", self._on_zoom_reset)
         self._connect(self.modebar, "outline-requested", self._on_outline_requested)
+        self._connect(
+            self.modebar, "broken-links-requested", self._on_broken_links_requested
+        )
 
         # Before the WebView exists: the handler lives on the default web
         # context, and a page can ask for a `xedown-image:` URL the moment it
@@ -1546,23 +1562,69 @@ class TabController:
         if not 0 <= index < len(self._outline_headings):
             return
         heading = self._outline_headings[index]
+        self._jump_to(heading.line, heading.anchor)
+
+    def _jump_to(self, line, anchor=None):
+        """Take the reader to buffer `line` (or `sourcesync.END`), in either
+        mode: the outline's and the broken-link report's shared move.
+        """
+        count = self.document.get_line_count()
         if self.state.mode is Mode.PREVIEW and self.preview is not None:
-            if heading.anchor:
-                self.preview.scroll_to_anchor(heading.anchor)
+            if anchor:
+                self.preview.scroll_to_anchor(anchor)
+            elif line == sourcesync.END:
+                self.preview.set_scroll(1.0)
             else:
-                self.preview.scroll_to_line(
-                    heading.line, self.document.get_line_count(), 0.0
-                )
+                self.preview.scroll_to_line(line, count, 0.0)
             self.preview.widget.grab_focus()
             return
-        # Navigation, as Go to Line is: the cursor moves to the heading and
-        # the view brings it near the top. Nothing is written. Side by side
-        # the source leads, and the preview follows it there.
+        # Navigation, as Go to Line is: the cursor moves to the line and the
+        # view brings it near the top. Nothing is written. Side by side the
+        # source leads, and the preview follows it there.
         self._link.touched(splitview.SOURCE)
-        line = min(heading.line, max(0, self.document.get_line_count() - 1))
+        last = max(0, count - 1)
+        line = last if line == sourcesync.END else min(line, last)
         self.document.place_cursor(self.document.get_iter_at_line(line))
         self.view.scroll_to_mark(self.document.get_insert(), 0.0, True, 0.0, 0.1)
         self.view.grab_focus()
+
+    # --- the broken-link report ----------------------------------------------
+
+    def _on_broken_links_requested(self, _modebar):
+        self.show_broken_links()
+
+    def show_broken_links(self):
+        """List what in the document points at nothing, under the chip.
+
+        The chip's count is from the last preview render. Edited since --
+        in Markdown mode no render happens -- the text is looked at again
+        here, so the list is always the document as it is now.
+        """
+        if not self._built or not self.is_markdown or self.modebar is None:
+            return
+        text = self._render_text()
+        if text != self._broken_links_text:
+            stats = images.RenderStats()
+            renderer.render_fragment(text, base_dir=self._base_dir(), stats=stats)
+            self._broken_links = list(stats.broken_links)
+            self._broken_links_text = text
+            self.modebar.set_broken_links(len(self._broken_links))
+        if not self._broken_links:
+            return
+        if self._broken_links_popover is None:
+            self._broken_links_popover = BrokenLinksPopover(
+                self.modebar.broken_links_button
+            )
+            self._connect(
+                self._broken_links_popover,
+                "link-activated",
+                self._on_broken_link_activated,
+            )
+        self._broken_links_popover.show_findings(self._broken_links)
+
+    def _on_broken_link_activated(self, _popover, index):
+        if 0 <= index < len(self._broken_links):
+            self._jump_to(self._broken_links[index].line)
 
     # --- printing and exporting ----------------------------------------------
 
@@ -1620,6 +1682,7 @@ class TabController:
             stats=stats,
             purpose=purpose,
             document_path=document_path,
+            front_matter=self._front_matter,
         )
         if not stats.rendered:
             # `render_document` never raises: it returned an error page,
@@ -1719,6 +1782,7 @@ class TabController:
                 ui_direction=self._ui_direction,
                 lang=self._page_language(),
                 remote_images=self._fetch_remote(),
+                front_matter=self._front_matter,
             )
             export.write_text_atomically(destination, page)
         except OSError as exc:
@@ -1983,6 +2047,7 @@ class TabController:
                 image_display=self._image_display,
                 fetch_remote=self._fetch_remote(),
                 stats=stats,
+                front_matter=self._front_matter,
             )
             # Inside the try with the render: under `auto` this reads the
             # same text, and a failure here must land on the same error page
@@ -2004,7 +2069,7 @@ class TabController:
         self._note_preview_shown(text)
         # After the swap: a render that raised part-way would otherwise leave
         # a partial count describing a page nobody will see.
-        self._note_remote_images(stats)
+        self._note_render(stats)
         self.state.preview_stale = False
         self._update_refresh_cue()
 
@@ -2038,6 +2103,7 @@ class TabController:
                 lang=self._page_language(),
                 fetch_remote=self._fetch_remote(),
                 stats=stats,
+                front_matter=self._front_matter,
             )
         base_dir = self._base_dir()
         self.preview.load_document(
@@ -2058,7 +2124,7 @@ class TabController:
             self._note_preview_shown(text)
         # Unconditional: `stats.rendered` is False for both error-page routes,
         # so this withdraws the offer rather than leaving it standing.
-        self._note_remote_images(stats)
+        self._note_render(stats)
         self.state.preview_stale = False
         self._update_refresh_cue()
         if not self._page_is_document and self.search.active:
@@ -2185,7 +2251,8 @@ class TabController:
         <head>) and `REMOTE_IMAGES` (a permitted page names the private image
         scheme in its CSP <meta>). What does not: width and text size are
         custom properties the page already reads, and `IMAGE_FALLBACK`,
-        `CODE_COPY_BUTTONS` and `TEXT_DIRECTION` touch only the body.
+        `CODE_COPY_BUTTONS`, `TEXT_DIRECTION` and `FRONT_MATTER` touch only
+        the body.
 
         Every key is re-read before the reload branch, so one broadcast
         moving several keys cannot leave a reload carrying outgoing values,
@@ -2206,7 +2273,9 @@ class TabController:
         )
         previous_display = self._image_display
         previous_direction = self._text_direction
+        previous_front_matter = self._front_matter
         self._image_display = images.coerce_display(store.get(settings.IMAGE_FALLBACK))
+        self._front_matter = store.get(settings.FRONT_MATTER)
         self._copy_buttons = bool(store.get(settings.CODE_COPY_BUTTONS))
         was_auto = self._auto_refresh
         self._auto_refresh = bool(store.get(settings.AUTO_REFRESH))
@@ -2301,6 +2370,7 @@ class TabController:
         if (
             self._image_display != previous_display
             or self._text_direction != previous_direction
+            or self._front_matter != previous_front_matter
         ) and not refreshed:
             if self._built and self._showing_preview:
                 self._refresh_body_now()
@@ -2340,9 +2410,9 @@ class TabController:
             or self._remote_unblocked
         )
 
-    def _note_remote_images(self, stats):
+    def _note_render(self, stats):
         """Offer to load what this render refused to fetch, or withdraw the
-        offer.
+        offer; and say how many links in it point at nothing.
 
         `stats.rendered` is the renderer's witness that the HTML on screen is
         the document: counts alone are not enough, because a full-page render
@@ -2354,6 +2424,10 @@ class TabController:
             self.modebar.set_remote_images(
                 stats.blocked_remote if stats.rendered else 0
             )
+        self._broken_links = list(stats.broken_links) if stats.rendered else []
+        self._broken_links_text = None
+        if self.modebar is not None:
+            self.modebar.set_broken_links(len(self._broken_links))
 
     def _on_load_images_requested(self, _bar):
         """The reader has chosen to load this document's remote images.

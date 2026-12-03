@@ -10,6 +10,7 @@ from . import (
     errors,
     export,
     images,
+    linkcheck,
     links,
     remoteimages,
     settings,
@@ -18,7 +19,7 @@ from . import (
     vendoring,
 )
 from .links import resolve_to_uri
-from .mdext import make_extensions
+from .mdext import FRONT_MATTER_FOLDED, github_slug, make_extensions
 from .sanitizer import ImagePlaceholder, RemoteImage, sanitize
 
 # What a page is for. A preview is interactive; a print page is the same
@@ -42,6 +43,8 @@ CONTENT_ELEMENT_ID = "xedown-content"
 # `td`/`th`: no sanitizer change and no vendored-code edit needed.
 _EXTENSION_CONFIGS = {
     "markdown.extensions.tables": {"use_align_attribute": True},
+    # GitHub's heading ids, so an in-page link written for GitHub lands.
+    "markdown.extensions.toc": {"slugify": github_slug},
 }
 
 _CSP_TEMPLATE = (
@@ -113,11 +116,11 @@ def _note_rendered(stats, rendered):
         stats.rendered = rendered
 
 
-def _build_converter():
+def _build_converter(front_matter=FRONT_MATTER_FOLDED):
     markdown_module = vendoring.import_markdown()
     return markdown_module.Markdown(
         extensions=list(vendoring.MARKDOWN_EXTENSIONS)
-        + make_extensions(markdown_module),
+        + make_extensions(markdown_module, front_matter=front_matter),
         extension_configs=_EXTENSION_CONFIGS,
         output_format="html",
     )
@@ -131,8 +134,12 @@ def render_fragment(
     stats=None,
     for_export=False,
     portable=False,
+    front_matter=None,
 ):
     """Convert Markdown to sanitized body HTML with absolute URIs.
+
+    `front_matter` is the setting's value (folded, shown or hidden); None,
+    or anything it does not recognise, is its default.
 
     `portable` is for a page that may be read somewhere else -- a printout,
     a PDF: an image that cannot be shown is named by the reference the
@@ -161,9 +168,14 @@ def render_fragment(
     on screen -- and `render_document` puts it back to False if one of *its*
     later steps fails after this one succeeded.
     """
-    converter = _build_converter()
+    shape, _ = settings.by_name(settings.FRONT_MATTER).coerce(front_matter)
+    converter = _build_converter(shape)
     raw = converter.convert(text or "")
     display = images.coerce_display(image_display)
+    if stats is not None and not (portable or for_export):
+        # The preview's render only: a printout or an export has no mode
+        # bar to report to.
+        stats.broken_links = linkcheck.find_broken(raw, base_dir)
 
     def resolve(_attribute_name, value):
         if value.startswith("#"):
@@ -238,6 +250,7 @@ def render_document(
     stats=None,
     purpose=PURPOSE_PREVIEW,
     document_path=None,
+    front_matter=None,
 ):
     """Build the complete preview page. Never raises — failures become a page.
 
@@ -302,6 +315,7 @@ def render_document(
             fetch_remote=fetch_remote,
             stats=stats,
             portable=purpose != PURPOSE_PREVIEW,
+            front_matter=front_matter,
         )
         stylesheet, theme_identifier = stylesheets.assemble(style, dark=dark)
         preview_js = vendoring.read_resource("preview.js")

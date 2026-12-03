@@ -127,6 +127,8 @@ REQUIRED=(
   "xedown/outline.py"
   "xedown/outlinepopover.py"
   "xedown/splitview.py"
+  "xedown/linkcheck.py"
+  "xedown/linkpopover.py"
   "xedown/stylesheets.py"
   "xedown/stylewatcher.py"
   "xedown/themes.py"

@@ -23,6 +23,7 @@ def test_every_setting_has_the_documented_default():
         "remote_images": "never",
         "image_fallback": "placeholder",
         "code_copy_buttons": True,
+        "front_matter": "folded",
         "text_direction": "auto",
         "watch_external_changes": True,
     }

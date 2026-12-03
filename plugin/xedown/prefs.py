@@ -162,6 +162,21 @@ GROUPS = (
                 ),
             ),
             Row(settings.CODE_COPY_BUTTONS, SWITCH, "prefs_copy_buttons"),
+            Row(
+                settings.FRONT_MATTER,
+                CHOICE,
+                "prefs_front_matter",
+                help_text=(
+                    "The block between --- lines at the top of a file, which "
+                    "site generators such as Jekyll, Hugo and Obsidian read. "
+                    "Applies to the preview, printing and export."
+                ),
+                choices=(
+                    ("folded", "One line that opens to the fields"),
+                    ("shown", "Show the fields"),
+                    ("hidden", "Hide it"),
+                ),
+            ),
         ),
     ),
     Group(

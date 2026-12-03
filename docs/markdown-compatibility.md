@@ -76,7 +76,9 @@ will never go away.
 
 **What you see:** a YAML block between `---` lines at the very top of a file
 is shown as a closed *Front matter* line that opens to its fields. GitHub
-shows the same block as an open table.
+shows the same block as an open table. *Preferences → Front matter* changes
+it: **Show the fields** is closest to GitHub, and **Hide it** leaves nothing
+of the block in the preview, a printout or an exported file.
 
 **Why:** front matter is metadata for a site generator, not part of what the
 document says, so it is kept out of the way until asked for. No YAML parser
@@ -183,6 +185,20 @@ missing `pre lang` attributes as 143 code blocks that lost their language.
 They did not.
 
 ## Known limitations
+
+### A repeated heading's id ends in `_1`, not `-1`
+
+**What you see:** heading ids are GitHub's — lowercased, punctuation
+removed, each space a hyphen, accents and non-Latin letters kept — so a
+table of contents written for GitHub lands in the preview. The one
+difference is the second heading with the same text: GitHub calls it
+`#setup-1`, xedown `#setup_1`.
+
+**Why:** the numbering belongs to the vendored table-of-contents extension,
+which xedown configures (`slugify`) but does not replace.
+
+**What to do about it:** link to a repeated heading by an explicit anchor
+(`<a name="setup-linux"></a>`) instead of by its number.
 
 These are differences xedown would rather not have. Each is knowingly shipped,
 with the reason.
