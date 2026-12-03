@@ -124,6 +124,11 @@ All notable user-facing changes are documented here. The format follows
 
 ### Fixed
 
+- A local image or link with a query on the end, like `img.png?raw=true`
+  (a common way GitHub READMEs point at their own images), now shows the
+  image and opens the file. The query was being read as part of the file's
+  name, so the preview said "Image not found" and the broken-link report
+  agreed. An encoded `%3F` is still a literal `?` in the name.
 - Heading ids are now GitHub's, so a table of contents written for GitHub
   works in the preview. A heading with punctuation in it, such as
   *Calendar & Contacts* (`#calendar--contacts`), or with accented letters,

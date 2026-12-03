@@ -148,3 +148,11 @@ def test_the_summary_counts_them():
     assert linkcheck.summary(0) == ""
     assert linkcheck.summary(1) == "1 broken link"
     assert linkcheck.summary(3) == "3 broken links"
+
+
+def test_a_query_on_a_local_target_is_not_part_of_its_name(docdir):
+    text = "![p](pic.png?raw=true) [h](./here.md?x=1) [g](docs/guide.md?v=2#part)"
+    assert check(text, docdir) == []
+    assert check("![q](gone.png?raw=true)", docdir) == [
+        BrokenLink(IMAGE, "gone.png?raw=true", "q", 0)
+    ]
