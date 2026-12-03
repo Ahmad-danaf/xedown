@@ -566,6 +566,36 @@ details[open] > summary {
 
 details > :last-child { margin-bottom: 0; }
 
+/* A document's front matter (mdext): metadata, not content, so one quiet
+   line that opens to the fields rather than a box at the top of the page.
+   The fields are a plain two-column list, not a data table -- no rules, no
+   header tint, no zebra striping from the theme. */
+.front-matter > details {
+  margin: 0 0 1.5em;
+  font-size: .875em;
+  color: var(--xedown-muted);
+}
+.front-matter summary { font-weight: 500; }
+.front-matter table {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.front-matter tr { background: none; }
+.front-matter :is(th, td) {
+  padding-block: .15em;
+  padding-inline: 0 1.2em;
+  border: 0;
+  background: none;
+  text-align: start;
+  vertical-align: top;
+}
+.front-matter th { font-weight: 600; white-space: nowrap; }
+.front-matter td {
+  color: var(--xedown-fg);
+  overflow-wrap: anywhere;
+}
+
 /* A key cap. Sized in em so it tracks the reader's text-size setting. The
    font is deliberately not set here: every theme already declares one for
    `code, pre` and `kbd` together, and this sheet and a theme's sheet must

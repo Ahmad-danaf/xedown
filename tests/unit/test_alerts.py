@@ -148,10 +148,10 @@ def test_the_pipeline_keeps_the_callout_and_its_source_line():
 
 
 def test_the_sanitizer_admits_a_class_for_every_kind_and_no_other():
-    expected = {"markdown-alert", "markdown-alert-title"} | {
+    alerts = {"markdown-alert", "markdown-alert-title"} | {
         f"markdown-alert-{kind}" for kind, _ in ALERT_KINDS
     }
-    assert sanitizer._ALLOWED_CLASSES == expected
+    assert sanitizer._ALLOWED_CLASSES - {"front-matter"} == alerts
 
 
 def test_consecutive_alerts_separated_by_blank_lines_each_convert(convert):

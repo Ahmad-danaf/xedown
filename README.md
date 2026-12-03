@@ -79,7 +79,8 @@ between supported, expected, and unverified configurations.
 
 - Renders headings, emphasis, lists, task lists, tables, blockquotes,
   GitHub alerts (`> [!NOTE]` and the rest), footnotes, attribute lists, links,
-  local images, inline code, and fenced code.
+  local images, inline code, and fenced code. YAML front matter folds into one
+  line that opens to its fields.
 - Bundles syntax highlighting for 31 common languages; unknown fences remain
   readable as styled plain code.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and

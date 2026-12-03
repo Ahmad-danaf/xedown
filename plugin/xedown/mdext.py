@@ -1,5 +1,5 @@
 """xedown's own Markdown extensions: task lists, strikethrough, GitHub alerts,
-lists that
+front matter, lists that
 interrupt a paragraph, and a handful of CommonMark-conformance overrides
 (heading hashes need a following space; ordered-list markers may end in
 `)` as well as `.`; fenced code accepts an indented fence and a real info
@@ -15,7 +15,8 @@ placed it there.
 import bisect
 import importlib
 import re
-from xml.etree.ElementTree import Element
+from collections import namedtuple
+from xml.etree.ElementTree import Element, SubElement
 
 # The zero-based buffer line a top-level block starts on, read by the page to
 # keep the reader's place across a mode switch. Inert: no URI, no scripting
@@ -46,6 +47,66 @@ _ALERT_MARKER = re.compile(
     r"\A\[!(" + "|".join(kind for kind, _ in ALERT_KINDS) + r")\][ \t]*(?:\n|\Z)",
     re.IGNORECASE,
 )
+
+# YAML front matter. `end` is the index of the first line after the closing
+# fence; `fields` is a list of (key, value) when every line is a plain
+# `key: value`, else None; `raw` is the text between the fences.
+FrontMatter = namedtuple("FrontMatter", "end fields raw")
+
+FRONT_MATTER_CLASS = "front-matter"
+FRONT_MATTER_SUMMARY = "Front matter"
+
+_FRONT_MATTER_OPEN = "---"
+_FRONT_MATTER_CLOSE = ("---", "...")
+# A flat mapping entry: a plain key, a colon, then a space or the line's end
+# (`a:b` is a YAML scalar, not a field). An indented line, a list item or a
+# comment does not match, and sends the whole block to the raw fallback.
+_FRONT_MATTER_FIELD = re.compile(
+    r"([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:(?:[ \t]+(.*?))?[ \t]*"
+)
+
+
+def _unquote(value):
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def parse_front_matter(lines):
+    """The front matter at the top of `lines`, or None.
+
+    It opens on line 1 with exactly `---` and closes with `---` or `...`.
+    No YAML library: a block whose lines are all flat `key: value` pairs
+    yields its fields, and any other shape keeps only its raw text, so it
+    can be shown exactly as written. A block with no field-shaped line at
+    all is not taken -- `---`, a line of text, `---` is a rule and a
+    setext heading. An empty block is front matter with nothing to show.
+    """
+    if not lines or lines[0].rstrip() != _FRONT_MATTER_OPEN:
+        return None
+    close = next(
+        (
+            index
+            for index in range(1, len(lines))
+            if lines[index].rstrip() in _FRONT_MATTER_CLOSE
+        ),
+        None,
+    )
+    if close is None:
+        return None
+    body = lines[1:close]
+    content = [line for line in body if line.strip()]
+    if not content:
+        return FrontMatter(close + 1, [], "")
+    matches = [_FRONT_MATTER_FIELD.fullmatch(line) for line in content]
+    if not any(matches):
+        return None
+    raw = "\n".join(body).strip("\n")
+    if not all(matches):
+        return FrontMatter(close + 1, None, raw)
+    fields = [(m.group(1), _unquote(m.group(2) or "")) for m in matches]
+    return FrontMatter(close + 1, fields, raw)
+
 
 # Mirrors `markdown.extensions.toc.IDCOUNT_RE` exactly. Duplicated rather
 # than imported because this helper is pure -- it must be importable and
@@ -528,6 +589,7 @@ def make_extensions(markdown_module, source_lines=True):
         markdown_module.inlinepatterns.SubstituteTagInlineProcessor
     )
     HashHeaderProcessor = markdown_module.blockprocessors.HashHeaderProcessor
+    AtomicString = markdown_module.util.AtomicString
     BlockQuoteProcessor = markdown_module.blockprocessors.BlockQuoteProcessor
     code_escape = markdown_module.util.code_escape
     escape_attrib_html = markdown_module.serializers._escape_attrib_html
@@ -769,6 +831,62 @@ def make_extensions(markdown_module, source_lines=True):
     class AlertExtension(Extension):
         def extendMarkdown(self, md):
             md.treeprocessors.register(AlertTreeprocessor(md), "xedown_alerts", 30)
+
+    class FrontMatterPreprocessor(Preprocessor):
+        """Take the front matter off the top, leaving blank lines behind.
+
+        Blank lines rather than nothing, so every line after it keeps its
+        own number for the source-line tags. Runs after whitespace
+        normalisation (30) and before the source-line capture (29).
+        """
+
+        def run(self, lines):
+            self.md.xedown_front_matter = None
+            found = parse_front_matter(lines)
+            if found is None:
+                return lines
+            self.md.xedown_front_matter = found
+            return [""] * found.end + lines[found.end :]
+
+    class FrontMatterTreeprocessor(Treeprocessor):
+        """Put what the preprocessor took off back, as a closed `<details>`.
+
+        Its text is atomic: a value is shown as written, never parsed as
+        Markdown. Runs after the source-line flush (100), so it carries its
+        own line, 0.
+        """
+
+        def run(self, root):
+            found = getattr(self.md, "xedown_front_matter", None)
+            if found is None or (found.fields == [] and not found.raw):
+                return
+            wrapper = Element("div")
+            wrapper.set("class", FRONT_MATTER_CLASS)
+            if tracker is not None:
+                wrapper.set(SOURCE_LINE_ATTRIBUTE, "0")
+            details = SubElement(wrapper, "details")
+            summary = SubElement(details, "summary")
+            summary.text = AtomicString(FRONT_MATTER_SUMMARY)
+            if found.fields is not None:
+                body = SubElement(SubElement(details, "table"), "tbody")
+                for key, value in found.fields:
+                    row = SubElement(body, "tr")
+                    SubElement(row, "th").text = AtomicString(key)
+                    SubElement(row, "td").text = AtomicString(value)
+            else:
+                code = SubElement(SubElement(details, "pre"), "code")
+                code.set("class", "language-yaml")
+                code.text = AtomicString(found.raw)
+            root.insert(0, wrapper)
+
+    class FrontMatterExtension(Extension):
+        def extendMarkdown(self, md):
+            md.preprocessors.register(
+                FrontMatterPreprocessor(md), "xedown_front_matter", 29.5
+            )
+            md.treeprocessors.register(
+                FrontMatterTreeprocessor(md), "xedown_front_matter", 99
+            )
 
     class TaskListExtension(Extension):
         def extendMarkdown(self, md):
@@ -1083,6 +1201,7 @@ def make_extensions(markdown_module, source_lines=True):
     extensions = [
         TaskListExtension(),
         AlertExtension(),
+        FrontMatterExtension(),
         StrikethroughExtension(),
         BackslashBreakExtension(),
         HashHeaderOverrideExtension(),

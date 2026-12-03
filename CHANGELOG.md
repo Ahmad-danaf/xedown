@@ -8,6 +8,13 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Front matter. A YAML block between `---` lines at the very top of a file
+  (Jekyll, Hugo, Astro, Obsidian, MkDocs) is shown as one muted
+  *Front matter* line that opens to its fields, instead of two rules and a
+  paragraph of `key: value` text. Flat `key: value` fields are listed as a
+  table; anything else (lists, nesting, comments) is shown exactly as
+  written, in a code block. Nothing parses the YAML.
+
 - GitHub alerts. A quote that starts with `[!NOTE]`, `[!TIP]`,
   `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own line is drawn as a
   callout, the way GitHub draws it: a bar in the kind's colour, an icon and a

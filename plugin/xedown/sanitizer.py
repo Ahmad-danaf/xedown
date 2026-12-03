@@ -138,7 +138,8 @@ ALLOWED_URI_SCHEMES = frozenset({"http", "https", "mailto", "file"})
 _ALLOWED_CLASS_PREFIXES = ("language-", "hljs", "task-list", "footnote", "headerlink")
 
 # Whole class names admitted by exact match, never by prefix: GitHub's alert
-# markup (see `mdext.ALERT_KINDS`), so `markdown-alert-anything` stays out.
+# markup (see `mdext.ALERT_KINDS`), so `markdown-alert-anything` stays out,
+# and the front-matter wrapper.
 # Written out rather than built from mdext's table, so a new kind there is a
 # deliberate change here too. Inert: each only selects one of the
 # stylesheet's own colours.
@@ -151,6 +152,8 @@ _ALLOWED_CLASSES = frozenset(
         "markdown-alert-important",
         "markdown-alert-warning",
         "markdown-alert-caution",
+        # The wrapper mdext puts around a document's front matter.
+        "front-matter",
     }
 )
 

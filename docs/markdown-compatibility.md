@@ -72,6 +72,23 @@ will never go away.
 
 ## Differences by design
 
+### Front matter folds into one line
+
+**What you see:** a YAML block between `---` lines at the very top of a file
+is shown as a closed *Front matter* line that opens to its fields. GitHub
+shows the same block as an open table.
+
+**Why:** front matter is metadata for a site generator, not part of what the
+document says, so it is kept out of the way until asked for. No YAML parser
+is bundled: flat `key: value` lines become a two-column list, with one pair
+of surrounding quotes taken off a value, and any other shape — a list, a
+nested map, a comment — is shown exactly as written, in a code block.
+
+**What is not front matter:** a `---` anywhere but the first line, a block
+that never closes, and a block with no `key:` line in it at all, which is a
+rule and a setext heading and renders as one. cmark-gfm has no notion of
+front matter either, so the audit does not measure any of this.
+
 ### Alerts are measured against GitHub's documentation, not cmark-gfm
 
 **What you see:** `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and

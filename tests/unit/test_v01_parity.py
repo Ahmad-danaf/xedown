@@ -177,6 +177,13 @@ DELIBERATE_REMOVALS = {
 # this guard exists to prevent is a preview moving *silently*, not a preview
 # moving at all.
 DELIBERATE_SELECTORS = {
+    ".front-matter > details": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter summary": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter table": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter tr": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter :is(th, td)": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter th": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter td": "a document's front matter, shown as one quiet line that opens to its fields",
     ".markdown-alert": (
         "GitHub alerts (> [!NOTE] and its siblings) are a callout with a "
         "bar in the kind's colour; v0.1 showed the marker as quote text"

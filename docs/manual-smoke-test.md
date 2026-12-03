@@ -270,6 +270,8 @@ explained inline below.
 | 166 | Side by side, move the tab to a new window (*Documents → Move to New Window*), then close xed | The tab arrives still side by side with both panes intact; xed closes normally |
 | 167 | Open `tests/fixtures/showcase.md` and look at *Alerts*, in each of the four themes, light and dark | Five callouts, each with a coloured bar, an icon and a title (Note, Tip, Important, Warning, Caution) in its own colour, and no `[!NOTE]` text anywhere; the *Blockquote* section above them is still a plain grey quote |
 | 168 | Print the showcase to PDF, and export it as HTML and open that in a browser | The five callouts keep their colours, icons and titles in both |
+| 169 | Make a scratch Markdown file that starts with `---`, `title: Hi`, `tags: [a, b]`, `---`, then a heading and a paragraph; preview it, then open *Front matter* | One muted *Front matter* line above the heading, no rules and no `title: Hi` paragraph; opened, it lists *title* and *tags* with their values. Switching to Markdown mode and back keeps your place |
+| 170 | In the same file, change the tags to a list (`tags:`, then `  - a` and `  - b` on their own lines) | *Front matter* now opens to the block exactly as written, in a code block; nothing else on the page moves |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'
