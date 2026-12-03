@@ -51,6 +51,8 @@
       config.imageFallback = partial.imageFallback;
     }
     applyCodeCopy(content() || document.body);
+    /* The copy button decides whether a block needs room above its code. */
+    refreshCodeBlocks();
   }
 
   function content() {
@@ -358,6 +360,34 @@
   /* Everything a block's cue depends on, read in one go. Kept apart from
      `applyCodeMeasure`, which only writes, so refreshing every block on a
      page lays it out once rather than once per block. */
+  /* The copy button sits over the block's top corner, out of flow. Where the
+     first line of code reaches under it -- a long line, a cut-off or
+     wrapped block, or any first line at all in a right-to-left document,
+     where the button is on the left with the code -- the block is given
+     room above its code instead, so the button never covers text. Every
+     other block keeps its spacing. Read from the laid-out button, so it
+     follows the theme, the text size and the zoom. */
+  function copyCoversCode(wrapper, pre, code, overflowing, wrapped) {
+    var copy = wrapper.querySelector(".xedown-copy");
+    if (!copy) { return false; }
+    if (overflowing || wrapped) { return true; }
+    var text = sources.get(code);
+    if (typeof text !== "string") { text = code.textContent || ""; }
+    var end = text.indexOf("\n");
+    var first = end >= 0 ? text.slice(0, end) : text;
+    if (!/\S/.test(first)) { return false; }
+    var width = columnWidth(code);
+    if (!width) { return true; }
+    var preStyle = window.getComputedStyle(pre);
+    var box = pre.getBoundingClientRect();
+    var button = copy.getBoundingClientRect();
+    var gap = width;
+    var textLeft = box.left + pre.clientLeft + parseFloat(preStyle.paddingLeft);
+    var tab = first.indexOf("\t") >= 0 ? tabSize(pre) : 8;
+    var textRight = textLeft + columnsOf(first, tab) * width;
+    return textRight > button.left - gap && textLeft < button.right + gap;
+  }
+
   function measureCodeBlock(wrapper) {
     var pre = wrapper.querySelector("pre");
     var code = pre ? pre.querySelector("code") : null;
@@ -365,22 +395,28 @@
     var wrapped = wrapper.classList.contains("xedown-wrapped");
     var overflowing = !wrapped && pre.scrollWidth - pre.clientWidth > 1;
     observedWidths.set(pre, pre.clientWidth - 0);
+    var copyRoom = copyCoversCode(wrapper, pre, code, overflowing, wrapped);
     if (!overflowing) {
       /* The common case, and the cheap one: nothing to draw, nothing to
          measure. */
       return {
         wrapper: wrapper, wrapped: wrapped, overflowing: false,
-        fades: { left: false, right: false }
+        fades: { left: false, right: false }, copyRoom: copyRoom
       };
     }
     var preStyle = window.getComputedStyle(pre);
     return {
       wrapper: wrapper,
       wrapped: wrapped,
+      copyRoom: copyRoom,
       overflowing: true,
       fades: fadesOf(pre, true),
       hidden: hiddenCharacters(pre, code, preStyle),
       radius: preStyle.borderTopRightRadius || "0px",
+      /* A classic (non-overlay) scrollbar takes room at <pre>'s bottom;
+         the footer and the fades sit above it rather than on it. */
+      scrollbar: Math.max(0, pre.offsetHeight - pre.clientHeight -
+        pre.clientTop - parseFloat(preStyle.borderBottomWidth || "0")) + "px",
       surface: surfaceBehind(pre)
     };
   }
@@ -388,8 +424,10 @@
   function applyCodeMeasure(m) {
     var wrapper = m.wrapper;
     toggleClass(wrapper, "xedown-overflowing", m.overflowing);
+    toggleClass(wrapper, "xedown-copy-room", !!m.copyRoom);
     applyFades(wrapper, m.fades);
     if (m.radius) { wrapper.style.setProperty("--xedown-code-radius", m.radius); }
+    if (m.scrollbar) { wrapper.style.setProperty("--xedown-code-scrollbar", m.scrollbar); }
     if (m.surface) { wrapper.style.setProperty("--xedown-code-fade", m.surface); }
 
     var hint = wrapper.querySelector("." + HINT_CLASS);

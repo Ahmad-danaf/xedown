@@ -277,7 +277,7 @@ pre code.hljs {
   content: "";
   position: absolute;
   top: 1px;
-  bottom: 1px;
+  bottom: calc(1px + var(--xedown-code-scrollbar, 0px));
   width: 4em;
   pointer-events: none;
   opacity: 0;
@@ -313,7 +313,7 @@ pre code.hljs {
    same side as Copy. */
 .xedown-code-hint {
   position: absolute;
-  bottom: .45em;
+  bottom: calc(.45em + var(--xedown-code-scrollbar, 0px));
   inset-inline-end: .6em;
   z-index: 1;
   display: flex;
@@ -388,6 +388,12 @@ pre code.hljs {
   user-select: none;
 }
 
+/* Room above the code for the button, on a block whose first line would
+   otherwise run under it (preview.js decides which). The button's bottom
+   edge sits about 2.15em down; <pre> keeps the article's font size in every
+   theme, so its em is the button's em. */
+.xedown-copy-room > pre { padding-top: 2.6em; }
+
 /* opacity rather than display or visibility, so the button stays in the
    tab order; the focus rule is what makes it visible once reached. */
 .xedown-code-block:hover > .xedown-copy,
@@ -418,6 +424,14 @@ table { border-collapse: collapse; width: auto; min-width: 100%; }
    "squashed into unreadable columns" this brief exists to stop. Cells still
    wrap; only the squeezing stops. */
 th, td { min-width: 8ch; }
+
+/* A long unbroken token in a cell -- a `data:` URI, a path, a URL -- sets
+   its column's minimum width to the whole token, so one such cell pushed
+   the table past the edge and squeezed every other column into tall, thin
+   rows. Letting code and links break inside a cell, and only when a line
+   would otherwise overflow, takes that minimum away; prose keeps breaking
+   between words, and the 8ch floor above still stops the squeezing. */
+:is(td, th) :is(code, a) { overflow-wrap: anywhere; }
 
 /* The cue that a table continues past the edge. Inset shadows paint on the
    container's own box and do not scroll with its content, so this stays put

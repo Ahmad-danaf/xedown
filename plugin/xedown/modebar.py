@@ -118,10 +118,8 @@ class ModeBar(Gtk.Box):
             segments.pack_start(button, False, False, 0)
             self._buttons[mode] = button
 
-        self.pack_start(segments, False, False, 0)
-
-        # Beside the mode switch rather than among the chips on the far
-        # side: it is navigation, used in either mode, not a status.
+        # At the leading edge rather than among the chips on the far side:
+        # it is navigation, used in every mode, not a status.
         self.outline_button = Gtk.Button()
         self.outline_button.add(self._make_content("Outline", "view-list-symbolic"))
         self.outline_button.set_relief(Gtk.ReliefStyle.NONE)
@@ -130,7 +128,12 @@ class ModeBar(Gtk.Box):
         self.outline_button.connect(
             "clicked", lambda _button: self.emit("outline-requested")
         )
-        self.pack_start(self.outline_button, False, False, 6)
+        self.pack_start(self.outline_button, False, False, 0)
+
+        # Centred: the mode switch is the bar's one primary control, and it
+        # stays put whichever chips come and go at the far edge. Set after
+        # Outline is packed so the box's children run in on-screen order.
+        self.set_center_widget(segments)
 
         # Packed from the trailing edge inward, so each later pack_end lands
         # further in. `set_no_show_all` so a show_all() on the tab cannot

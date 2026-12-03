@@ -73,9 +73,20 @@ All notable user-facing changes are documented here. The format follows
 
 - A syntax-highlighted code block scrolled on its inner element while a plain
   one scrolled on the block itself. Both now scroll the same way.
+- A table cell holding a long unbroken token (a `data:` URI, a path, a URL)
+  widened its whole column to fit it, pushing the table past the edge of the
+  page and squeezing the other columns into tall, thin rows. Code and links
+  in a cell now break where they have to, and the table fits the page.
+- The **Copy** button covered the first line of a code block whose first
+  line ran under it. That block now gets room above its code; other blocks
+  keep their spacing.
+- With an always-visible scrollbar, a cut-off code block's *more characters*
+  footer and edge fades sat on top of the scrollbar. They now sit above it.
 
 ### Changed
 
+- The mode switch (*Preview | Markdown | Split*) is centred on the mode bar,
+  with **Outline** at its leading edge.
 - **Text size** now goes up to 48 px (was 28 px).
 
 ## [1.0.0] - 2026-08-17

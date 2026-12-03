@@ -177,6 +177,15 @@ DELIBERATE_REMOVALS = {
 # this guard exists to prevent is a preview moving *silently*, not a preview
 # moving at all.
 DELIBERATE_SELECTORS = {
+    ".xedown-copy-room > pre": (
+        "the copy button covered the first line of a block whose code "
+        "reached under it; such a block is given room above its code"
+    ),
+    ":is(td, th) :is(code, a)": (
+        "a long unbroken token in a cell (a data: URI, a path) widened its "
+        "column to the whole token, pushing the table past the edge and "
+        "squeezing the other columns into tall thin rows"
+    ),
     'li.task-list-item > input[type="checkbox"]:checked': (
         "brief 5: a drawn checkbox fills the box itself"
     ),
