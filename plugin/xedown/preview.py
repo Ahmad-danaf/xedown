@@ -16,6 +16,10 @@ from . import a11y, pageready, sourcesync, zoom
 _MESSAGE_HANDLER = "xedown"
 
 
+# X11's number for the mouse's back (thumb) button.
+_BACK_BUTTON = 8
+
+
 class PreviewView:
     """Wraps a WebView. Not a widget subclass — `widget` is the thing to pack."""
 
@@ -56,6 +60,9 @@ class PreviewView:
         # message as `last_scroll`; None when the page has no line tags (an
         # error page, a deferred large document) or has not reported yet.
         self.last_anchor = None
+        # The page is showing a footnote's preview or an image full size,
+        # which Escape closes; the page says so as each opens and closes.
+        self.overlay_open = False
         self._loaded = False
         self._pending_scroll = 0.0
         # A buffer line and the buffer's line count to restore on the next
@@ -119,6 +126,12 @@ class PreviewView:
         self._scroll_handler_id = self.widget.connect(
             "scroll-event", self._on_scroll_event
         )
+        # The mouse's back button never reaches the page: WebKit takes it as
+        # history navigation, which a page loaded from a string has none
+        # of. Caught here, ahead of WebKit for the same reason as above.
+        self._button_handler_id = self.widget.connect(
+            "button-press-event", self._on_button_press
+        )
 
     def load_document(self, html, base_uri=None, restore_scroll=0.0, restore_line=None):
         """Load a complete page. Resets scroll reporting.
@@ -134,6 +147,7 @@ class PreviewView:
         """
         self.last_scroll = 0.0
         self.last_anchor = None
+        self.overlay_open = False
         self._loaded = False
         self._pending_scroll = restore_scroll
         self._pending_line = restore_line
@@ -237,6 +251,12 @@ class PreviewView:
         if abs(self.widget.get_zoom_level() - level) > 1e-6:
             self.widget.set_zoom_level(level)
 
+    def _on_button_press(self, _view, event):
+        if event.button == _BACK_BUTTON:
+            self.go_back()
+            return True
+        return False
+
     def _on_scroll_event(self, _view, event):
         """Ctrl+wheel zooms; every other scroll is WebKit's."""
         modifiers = event.state & Gtk.accelerator_get_default_mod_mask()
@@ -286,6 +306,20 @@ class PreviewView:
             + json.dumps(text)
             + "); }"
         )
+
+    def remember_place(self):
+        """Let Alt+Left come back here: called before a jump the page does
+        not make itself (an anchor jump remembers on its own)."""
+        self._run("if (window.xedown) { window.xedown.rememberPlace(); }")
+
+    def dismiss(self):
+        """Close what the page is showing over itself."""
+        self.overlay_open = False
+        self._run("if (window.xedown) { window.xedown.dismiss(); }")
+
+    def go_back(self):
+        """Return to where the reader was before their last jump."""
+        self._run("if (window.xedown) { window.xedown.goBack(); }")
 
     def scroll_to_anchor(self, anchor):
         self._run(
@@ -395,6 +429,8 @@ class PreviewView:
             self._note_wrapped(payload.get("blocks"))
         elif kind == "ready":
             self._on_page_ready()
+        elif kind == "overlay":
+            self.overlay_open = payload.get("open") is True
 
     def _note_wrapped(self, blocks):
         """Remember the page's list of wrapped code blocks, if it is one."""
@@ -548,6 +584,7 @@ class PreviewView:
             (self.widget, self._context_menu_handler_id),
             (self.widget, self._load_changed_handler_id),
             (self.widget, self._scroll_handler_id),
+            (self.widget, self._button_handler_id),
             (self._content_manager, self._message_handler_id),
         ):
             if handler_id:
@@ -556,6 +593,7 @@ class PreviewView:
         self._context_menu_handler_id = None
         self._load_changed_handler_id = None
         self._scroll_handler_id = None
+        self._button_handler_id = None
         self._message_handler_id = None
         self._content_manager.unregister_script_message_handler(_MESSAGE_HANDLER)
         self.on_link = None

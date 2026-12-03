@@ -277,6 +277,10 @@ explained inline below.
 | 173 | In Markdown mode fix one of them, then click the chip again; then fix the rest | The list has two entries, and the chip says "2 broken links"; with none left the chip disappears and clicking does nothing |
 | 174 | With the file from row 169 in Preview, set *Preferences → Front matter* to **Show the fields**, then **Hide it**, then back to **One line that opens to the fields** | The preview changes in place each time without losing your scroll: open with its fields, then gone (the heading is first, no rules), then one closed line again |
 | 175 | With **Hide it** set, print to PDF and export as a web page | Neither has any trace of the front matter |
+| 176 | Open `tests/fixtures/showcase.md` in Preview; click a table-of-contents link (or a footnote number), then press `Alt+Left`; repeat with the mouse's back button | Each time the preview scrolls back to where you clicked from; pressing it again with nothing left to go back to does nothing |
+| 177 | Open the outline (`Ctrl+Shift+O`), choose a heading far down, then press `Alt+Left` in the preview | Back where you were before choosing it |
+| 178 | Point at a footnote number for a moment; then Tab to one; press Escape | Its note appears in a small card beside it (in your theme's colours, light and dark), without its ↩ link; Escape closes it |
+| 179 | In a document with a screenshot wider than the column, point at it, click, then press Escape; Tab to it and press Enter, then Enter again | A zoom pointer; the image opens as large as the pane allows over a dimmed page, and the page behind does not scroll; Escape or Enter closes it with focus back on the image. A small image and a linked badge show no zoom pointer, and the badge still opens its link |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

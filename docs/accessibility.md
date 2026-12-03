@@ -18,6 +18,18 @@ Mode switching, refreshing, and search all have shortcuts; see the table in
 [the README](../README.md#keyboard-shortcuts). Switching mode moves keyboard
 focus to the surface you land on and updates that surface's checked state.
 
+Inside the preview:
+
+- <kbd>Alt</kbd>+<kbd>Left</kbd> returns to where you were before following
+  an in-page link or jumping from the outline.
+- A footnote reference shows its note when it receives focus, linked to it
+  with `aria-describedby`; <kbd>Escape</kbd> closes it.
+- An image the column has shrunk joins the <kbd>Tab</kbd> order as a button
+  named "View full size" plus its alt text. <kbd>Enter</kbd> or
+  <kbd>Space</kbd> opens it as a dialog that takes focus; <kbd>Escape</kbd> or
+  <kbd>Enter</kbd> closes it and puts focus back on the image. An image shown
+  at its own size, or one inside a link, is not a stop of its own.
+
 On a non-Latin keyboard layout, <kbd>Ctrl</kbd>+<kbd>C</kbd> and
 <kbd>Ctrl</kbd>+<kbd>A</kbd> can reach xed's hidden source view instead of the
 preview; use the preview's own right-click **Copy** or **Select All**. See

@@ -162,6 +162,7 @@ class KeyAction(enum.Enum):
     SELECT_ALL = "select-all"
     FIND = "find"
     CLOSE_SEARCH = "close-search"
+    DISMISS = "dismiss"
     ZOOM_IN = "zoom-in"
     ZOOM_OUT = "zoom-out"
     ZOOM_RESET = "zoom-reset"
@@ -198,7 +199,8 @@ HANDLED_KEYS = frozenset(
 )
 
 # The one key xedown answers for with no modifier, and only while the preview
-# is showing AND its own search bar is open -- a state the user asked for.
+# is showing AND its own search bar is open, or the page is showing something
+# over itself -- states the user asked for.
 # `__init__.py` short-circuits on this set, so a key added here is one xedown
 # starts inspecting on every unmodified press.
 CLOSE_KEYS = ("escape",)
@@ -215,6 +217,7 @@ def route_key(
     search_open=False,
     no_modifier=False,
     control_shift=False,
+    overlay_open=False,
 ):
     """What this key press means, or None to leave it to the host.
 
@@ -234,13 +237,21 @@ def route_key(
 
     `control_shift` is Ctrl and Shift held together and nothing else; the
     only keys it can ever route are `SHIFTED_ZOOM_KEYS`.
+
+    `overlay_open` is the page showing something over itself -- a footnote's
+    preview, an image full size -- which Escape closes before anything
+    else: xed takes Escape before the page could see it.
     """
     if no_modifier:
         # The only unmodified key xedown ever answers for, and only in the one
         # state where the host has nothing better to do with it.
         if key_name not in CLOSE_KEYS:
             return None
-        if not previewing or not search_open:
+        if not previewing:
+            return None
+        if overlay_open and not focus_is_editable:
+            return KeyAction.DISMISS
+        if not search_open:
             return None
         if focus_is_editable and not focus_in_preview_search:
             return None

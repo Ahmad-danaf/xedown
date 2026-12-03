@@ -8,6 +8,18 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Back after a jump. After following a link inside the document — a table
+  of contents entry, a footnote, a heading anchor — or jumping from the
+  outline or the broken-link list, Alt+Left or the mouse's back button in
+  the preview returns you to where you were, as many times as you jumped.
+- Footnote preview. Point at a footnote's number, or move to it with Tab,
+  and its text appears beside it; no need to jump down and back. Escape
+  closes it.
+- Images full size. An image the column has shrunk shows a zoom pointer;
+  click it (or Tab to it and press Enter) to see it as large as the pane
+  allows, over a dimmed page. Escape, Enter or a click closes it. An image
+  that is a link still follows its link, and nothing is downloaded again.
+
 - Broken-link report. When a document has links that point at nothing, the
   mode bar says so ("3 broken links"); click it for the list, and choose one
   to jump to it, in the preview or in the source. It covers links to local

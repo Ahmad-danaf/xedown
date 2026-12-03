@@ -692,3 +692,79 @@ abbr[title] {
   text-decoration: underline dotted;
   cursor: help;
 }
+
+/* --- Footnote preview -------------------------------------------------------
+   The note, beside its reference. Placed by preview.js from the reference's
+   own box; a card in the page's colours, never wider than the column. */
+.xedown-footnote-tip {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  max-inline-size: min(30rem, calc(100vw - 16px));
+  max-block-size: 40vh;
+  overflow: auto;
+  padding-block: .55em;
+  padding-inline: .85em;
+  background: var(--xedown-bg);
+  color: var(--xedown-fg);
+  border: 1px solid var(--xedown-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px var(--xedown-shadow);
+  font-size: .9em;
+  line-height: 1.5;
+}
+.xedown-footnote-tip[hidden] {
+  display: none;
+}
+.xedown-footnote-tip > div > :first-child {
+  margin-block-start: 0;
+}
+.xedown-footnote-tip > div > :last-child {
+  margin-block-end: 0;
+}
+
+/* --- An image full size -----------------------------------------------------
+   Only an image the column has shrunk offers this, so the pointer says so;
+   the full view is the same image over a dimmed page, as large as the pane
+   allows and never past its own size. */
+img.xedown-zoomable {
+  cursor: zoom-in;
+}
+img.xedown-zoomable:focus-visible {
+  outline: 2px solid var(--xedown-focus-ring);
+  outline-offset: 2px;
+}
+.xedown-image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--xedown-scrim);
+  cursor: zoom-out;
+  animation: xedown-viewer-in .12s ease-out;
+}
+/* Opened from the keyboard, the dialog shows it has focus. */
+.xedown-image-viewer:focus-visible {
+  outline: 2px solid var(--xedown-focus-ring);
+  outline-offset: -6px;
+}
+.xedown-image-viewer-image {
+  display: block;
+  max-inline-size: calc(100vw - 3rem);
+  max-block-size: calc(100vh - 3rem);
+  inline-size: auto;
+  block-size: auto;
+  object-fit: contain;
+  box-shadow: 0 8px 40px var(--xedown-shadow);
+}
+@keyframes xedown-viewer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xedown-image-viewer {
+    animation: none;
+  }
+}

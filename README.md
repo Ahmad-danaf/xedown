@@ -89,6 +89,8 @@ between supported, expected, and unverified configurations.
   either mode.
 - Reports links, images and `#anchors` that point at nothing on this machine,
   and jumps to each one. Web addresses are never checked.
+- Takes you back after a jump with Alt+Left, previews a footnote when you
+  point at it, and opens a shrunk image full size.
 - Opens web links in the default browser, Markdown links in xed, and asks
   before handing potentially executable local files to the desktop.
 - Follows changes made by git, a terminal, another editor, or a coding agent
@@ -140,6 +142,7 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Refresh Preview | `Ctrl+Shift+R` |
 | Find in the visible surface | `Ctrl+F` |
 | Jump to a heading | `Ctrl+Shift+O` |
+| Back to where you were before a jump (in the preview) | `Alt+Left`, or the mouse's back button |
 | Zoom the preview in / out | `Ctrl+=` (or `Ctrl++`) / `Ctrl+-`, or `Ctrl`+scroll |
 | Reset the preview zoom to 100% | `Ctrl+0` |
 | Print the rendered document (while the preview is showing) | `Ctrl+P` |

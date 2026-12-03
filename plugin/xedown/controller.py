@@ -5,10 +5,11 @@ import weakref
 
 import gi
 
+gi.require_version("Gdk", "3.0")
 gi.require_version("Gtk", "3.0")
 gi.require_version("Xed", "1.0")
 
-from gi.repository import GLib, Gtk, Xed
+from gi.repository import Gdk, GLib, Gtk, Xed
 
 from . import (
     a11y,
@@ -80,6 +81,14 @@ _live_controllers = weakref.WeakSet()
 # whole process, so every tab splits where the reader last dragged the
 # divider; not a setting, so a fresh xed starts even.
 _split_fraction = splitview.DEFAULT_FRACTION
+
+
+def _is_escape(event):
+    """Whether `event`, GTK's current event, is Escape being pressed."""
+    if event is None or event.get_event_type() != Gdk.EventType.KEY_PRESS:
+        return False
+    ok, keyval = event.get_keyval()
+    return bool(ok) and keyval == Gdk.KEY_Escape
 
 
 class TabController:
@@ -1469,7 +1478,25 @@ class TabController:
             self._last_focus = widget
         if widget is not self.view:
             return
+        if (
+            previous is not None
+            and self.preview is not None
+            and previous is self.preview.widget
+            and self.preview.overlay_open
+            and _is_escape(Gtk.get_current_event())
+        ):
+            # Escape over a footnote's preview or an image full size: xed
+            # took the key before the page could, so close what it was
+            # meant for and give the preview its focus back, in either mode.
+            GLib.idle_add(self._dismiss_overlay)
+            return
         GLib.idle_add(self._reclaim_focus_from_hidden_view, previous)
+
+    def _dismiss_overlay(self):
+        if self._built and self.preview is not None:
+            self.preview.dismiss()
+            self.preview.widget.grab_focus()
+        return False
 
     def _reclaim_focus_from_hidden_view(self, previous_focus):
         """Take the focus back, and close the search if it was ours to close.
@@ -1572,10 +1599,12 @@ class TabController:
         if self.state.mode is Mode.PREVIEW and self.preview is not None:
             if anchor:
                 self.preview.scroll_to_anchor(anchor)
-            elif line == sourcesync.END:
-                self.preview.set_scroll(1.0)
             else:
-                self.preview.scroll_to_line(line, count, 0.0)
+                self.preview.remember_place()
+                if line == sourcesync.END:
+                    self.preview.set_scroll(1.0)
+                else:
+                    self.preview.scroll_to_line(line, count, 0.0)
             self.preview.widget.grab_focus()
             return
         # Navigation, as Go to Line is: the cursor moves to the line and the

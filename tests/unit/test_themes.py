@@ -33,6 +33,8 @@ REQUIRED_COLOUR_TOKENS = (
     "--xedown-alert-important",
     "--xedown-alert-warning",
     "--xedown-alert-caution",
+    # Decorative: the dimmed page behind an image shown full size.
+    "--xedown-scrim",
 )
 
 REQUIRED_SCALE_TOKENS = ("--xedown-measure-scale", "--xedown-text-scale")

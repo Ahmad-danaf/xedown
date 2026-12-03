@@ -291,6 +291,9 @@ if _HOST_AVAILABLE:
                     controller is not None and controller.focus_is_search_entry(focus)
                 ),
                 search_open=controller is not None and controller.is_searching,
+                overlay_open=controller is not None
+                and controller.preview is not None
+                and controller.preview.overlay_open,
             )
             if action is None:
                 return False
@@ -308,6 +311,8 @@ if _HOST_AVAILABLE:
                 controller.reset_zoom()
             elif action is shortcuts.KeyAction.PRINT:
                 controller.export(exporter.PRINT)
+            elif action is shortcuts.KeyAction.DISMISS:
+                controller.preview.dismiss()
             else:
                 controller.close_search()
             return True

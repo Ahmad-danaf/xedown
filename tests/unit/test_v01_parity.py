@@ -177,6 +177,18 @@ DELIBERATE_REMOVALS = {
 # this guard exists to prevent is a preview moving *silently*, not a preview
 # moving at all.
 DELIBERATE_SELECTORS = {
+    "@keyframes xedown-viewer-in from": "an image the column has shrunk, opened full size over a dimmed page",
+    "@keyframes xedown-viewer-in to": "an image the column has shrunk, opened full size over a dimmed page",
+    "@media (prefers-reduced-motion: reduce) .xedown-image-viewer": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-footnote-tip": "a footnote's text, previewed beside its reference",
+    ".xedown-footnote-tip[hidden]": "a footnote's text, previewed beside its reference",
+    ".xedown-footnote-tip > div > :first-child": "a footnote's text, previewed beside its reference",
+    ".xedown-footnote-tip > div > :last-child": "a footnote's text, previewed beside its reference",
+    "img.xedown-zoomable": "an image the column has shrunk, opened full size over a dimmed page",
+    "img.xedown-zoomable:focus-visible": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-image-viewer": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-image-viewer:focus-visible": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-image-viewer-image": "an image the column has shrunk, opened full size over a dimmed page",
     ".front-matter > details": "a document's front matter, shown as one quiet line that opens to its fields",
     ".front-matter summary": "a document's front matter, shown as one quiet line that opens to its fields",
     ".front-matter table": "a document's front matter, shown as one quiet line that opens to its fields",

@@ -1048,6 +1048,8 @@
     watchImages(root);
     wrapWideTables(root);
     collectLineAnchors();
+    watchFootnotes(root);
+    watchZoomableImages(root);
   }
 
   function maxScroll() {
@@ -1210,6 +1212,8 @@
     /* A bigger font can make a block that fitted overflow, without <pre>
        itself changing size -- which is all the ResizeObserver can see. */
     refreshCodeBlocks();
+    /* A narrower column can shrink an image that fitted, and back. */
+    refreshZoomable();
   }
 
   /* The direction rides along with every body swap rather than having an
@@ -1223,6 +1227,9 @@
     var previous = getScroll();
     var search = activeSearch;
     if (dir === "ltr" || dir === "rtl") { target.setAttribute("dir", dir); }
+    /* Both belong to elements the swap is about to destroy. */
+    hideFootnote();
+    closeImage(false);
     target.innerHTML = html;
     decorate(target);
     setScroll(previous);
@@ -1239,6 +1246,7 @@
       target = named.length ? named[0] : null;
     }
     if (!target) { return false; }
+    rememberPlace();
     /* Smooth only for this explicit, user-initiated jump — never for the
        scroll-position restore in replaceBody, which must stay instant so
        it does not animate on every keystroke-driven re-render. */
@@ -1249,9 +1257,340 @@
     return true;
   }
 
+  /* --- Back after a jump ----------------------------------------------
+     Every explicit jump -- an in-page link, a footnote, the outline, the
+     broken-link list -- first remembers where the reader was; Alt+Left or
+     the mouse's back button returns there. Only those: a mode switch, a
+     restore or a following pane moves the view too, and none of them is a
+     place the reader chose to leave. A place is kept by block and offset,
+     not by pixel, so a re-render while side by side does not shift it; the
+     list goes with the page on a reload. */
+  var MAX_PLACES = 50;
+  var places = [];
+
+  function spanAt(index) {
+    return index + 1 < lineAnchors.length
+      ? anchorTop(index + 1) - anchorTop(index)
+      : lineAnchors[index].element.getBoundingClientRect().height;
+  }
+
+  function currentPlace() {
+    var y = window.scrollY;
+    if (!lineAnchors.length) { return { y: y }; }
+    if (atEnd()) { return { y: y, end: true }; }
+    var index = lastAtOrAboveTop(y);
+    if (index < 0) {
+      var head = anchorTop(0);
+      return { y: y, before: true, fraction: head > 0 ? y / head : 0 };
+    }
+    var span = spanAt(index);
+    return { y: y, line: lineAnchors[index].line,
+             fraction: span > 0 ? (y - anchorTop(index)) / span : 0 };
+  }
+
+  function placeTop(place) {
+    if (!lineAnchors.length || place.line === undefined && !place.before && !place.end) {
+      return place.y;
+    }
+    if (place.end) { return maxScroll(); }
+    if (place.before) { return anchorTop(0) * place.fraction; }
+    var index = lastAtOrAboveLine(place.line);
+    if (index < 0) { return place.y; }
+    return anchorTop(index) + place.fraction * spanAt(index);
+  }
+
+  function rememberPlace() {
+    var place = currentPlace();
+    var last = places.length ? places[places.length - 1] : null;
+    /* Two jumps from the same spot leave one way back to it. */
+    if (last && Math.abs(placeTop(last) - place.y) < 2) { return; }
+    places.push(place);
+    if (places.length > MAX_PLACES) { places.shift(); }
+  }
+
+  function goBack() {
+    if (!places.length) { return false; }
+    var y = placeTop(places.pop());
+    window.scrollTo({
+      top: Math.round(Math.min(Math.max(y, 0), maxScroll())),
+      behavior: prefersReducedMotion() ? "auto" : "smooth"
+    });
+    return true;
+  }
+
+  document.addEventListener("keydown", function (event) {
+    if (event.defaultPrevented || config.purpose !== "preview") { return; }
+    var back = event.key === "BrowserBack" ||
+      (event.key === "ArrowLeft" && event.altKey &&
+       !event.ctrlKey && !event.shiftKey && !event.metaKey);
+    if (back && goBack()) { event.preventDefault(); }
+  });
+
+  /* The mouse's back button never reaches the page -- WebKit takes it --
+     so the host catches it and calls goBack(). */
+
+  /* --- Footnote preview -----------------------------------------------
+     Hovering or focusing a footnote reference shows the note itself beside
+     it. The note is copied from the page -- already sanitized, already
+     decorated -- with its ids, line tags, buttons and way back taken out.
+     Mounted outside the content, so search never counts a note twice. */
+  var FOOTNOTE_SHOW_MS = 250;
+  var FOOTNOTE_HIDE_MS = 250;
+  var FOOTNOTE_GAP_PX = 6;
+  var footnoteTip = null;
+  var footnoteFor = null;
+  var footnoteShowTimer = 0;
+  var footnoteHideTimer = 0;
+
+  /* The note a reference points at: an <li> in the footnotes list, and
+     nothing else -- a link a document wrote to look like a reference finds
+     no note, and so shows nothing. */
+  function footnoteOf(link) {
+    var href = link.getAttribute("href") || "";
+    var holder = link.parentNode;
+    if (href.indexOf("#fn") !== 0 || !holder || holder.tagName !== "SUP" ||
+        (holder.id || "").indexOf("fnref") !== 0) { return null; }
+    var id;
+    try { id = decodeURIComponent(href.slice(1)); } catch (e) { return null; }
+    var note = document.getElementById(id);
+    if (!note || note.tagName !== "LI" || !note.closest("div.footnote")) { return null; }
+    return note;
+  }
+
+  function footnoteCopy(note) {
+    var copy = document.createElement("div");
+    for (var child = note.firstChild; child; child = child.nextSibling) {
+      copy.appendChild(child.cloneNode(true));
+    }
+    var strip = copy.querySelectorAll('a[href^="#fnref"], button, .xedown-code-hint');
+    for (var i = 0; i < strip.length; i++) { strip[i].parentNode.removeChild(strip[i]); }
+    var all = copy.querySelectorAll("*");
+    for (var j = 0; j < all.length; j++) {
+      all[j].removeAttribute("id");
+      all[j].removeAttribute("name");
+      all[j].removeAttribute("data-source-line");
+    }
+    return copy;
+  }
+
+  function ensureFootnoteTip() {
+    if (footnoteTip) { return footnoteTip; }
+    footnoteTip = document.createElement("div");
+    footnoteTip.className = "xedown-footnote-tip";
+    footnoteTip.id = "xedown-footnote-tip";
+    footnoteTip.setAttribute("role", "tooltip");
+    footnoteTip.hidden = true;
+    footnoteTip.addEventListener("mouseenter", function () {
+      window.clearTimeout(footnoteHideTimer);
+    });
+    footnoteTip.addEventListener("mouseleave", scheduleHideFootnote);
+    document.body.appendChild(footnoteTip);
+    return footnoteTip;
+  }
+
+  function placeFootnoteTip(link) {
+    var tip = footnoteTip;
+    var rect = link.getBoundingClientRect();
+    var width = tip.offsetWidth;
+    var height = tip.offsetHeight;
+    var view = document.documentElement.clientWidth;
+    var left = isRightToLeft(link) ? rect.right - width : rect.left;
+    left = Math.min(Math.max(left, 8), Math.max(8, view - width - 8));
+    var below = window.innerHeight - rect.bottom;
+    var top = (below >= height + FOOTNOTE_GAP_PX + 8 || rect.top < below)
+      ? rect.bottom + FOOTNOTE_GAP_PX
+      : rect.top - height - FOOTNOTE_GAP_PX;
+    /* Physical on purpose: both come from getBoundingClientRect, which is
+       physical in either direction (the RTL case is chosen above). */
+    tip.style.left = Math.round(left + window.scrollX) + "px";
+    tip.style.top = Math.round(top + window.scrollY) + "px";
+  }
+
+  function showFootnote(link) {
+    window.clearTimeout(footnoteShowTimer);
+    window.clearTimeout(footnoteHideTimer);
+    var note = footnoteOf(link);
+    if (!note) { return; }
+    var tip = ensureFootnoteTip();
+    if (footnoteFor !== link) {
+      hideFootnote();
+      tip.replaceChildren(footnoteCopy(note));
+      footnoteFor = link;
+    }
+    tip.hidden = false;
+    placeFootnoteTip(link);
+    link.setAttribute("aria-describedby", tip.id);
+    reportOverlay();
+  }
+
+  function hideFootnote() {
+    window.clearTimeout(footnoteShowTimer);
+    window.clearTimeout(footnoteHideTimer);
+    if (footnoteFor) { footnoteFor.removeAttribute("aria-describedby"); }
+    footnoteFor = null;
+    if (footnoteTip) {
+      footnoteTip.hidden = true;
+      footnoteTip.replaceChildren();
+    }
+    reportOverlay();
+  }
+
+  function scheduleHideFootnote() {
+    window.clearTimeout(footnoteShowTimer);
+    window.clearTimeout(footnoteHideTimer);
+    footnoteHideTimer = window.setTimeout(hideFootnote, FOOTNOTE_HIDE_MS);
+  }
+
+  function watchFootnotes(root) {
+    var links = root.querySelectorAll('sup[id^="fnref"] > a[href^="#fn"]');
+    for (var i = 0; i < links.length; i++) {
+      (function (link) {
+        if (!footnoteOf(link)) { return; }
+        link.addEventListener("mouseenter", function () {
+          window.clearTimeout(footnoteHideTimer);
+          window.clearTimeout(footnoteShowTimer);
+          footnoteShowTimer = window.setTimeout(function () {
+            showFootnote(link);
+          }, FOOTNOTE_SHOW_MS);
+        });
+        link.addEventListener("mouseleave", scheduleHideFootnote);
+        link.addEventListener("focus", function () { showFootnote(link); });
+        link.addEventListener("blur", scheduleHideFootnote);
+        /* Following it is the other way to read the note. */
+        link.addEventListener("click", hideFootnote);
+      })(links[i]);
+    }
+  }
+
+  /* xed takes Escape before the page sees it, so the host is told when
+     there is something for Escape to close, and calls dismiss(). */
+  var overlayReported = false;
+  function reportOverlay() {
+    var open = !!(viewer || footnoteFor);
+    if (open === overlayReported) { return; }
+    overlayReported = open;
+    post({ type: "overlay", open: open });
+  }
+
+  function dismiss() {
+    if (viewer) { closeImage(true); } else { hideFootnote(); }
+    reportOverlay();
+  }
+
+  /* --- An image full size ---------------------------------------------
+     An image the column has shrunk opens over a dimmed page, as large as
+     the pane allows and never past its own size. The same address as the
+     image on the page, so nothing new is fetched: a file is read from the
+     page's own cache, and an allowed web image from xedown's. An image
+     inside a link stays the link's -- a badge must still go where it
+     points -- and an image shown at its own size has nothing to open. */
+  var viewer = null;
+  var viewerReturn = null;
+
+  function isShrunk(image) {
+    return image.naturalWidth > 0 &&
+      (image.naturalWidth > image.clientWidth + 1 ||
+       image.naturalHeight > image.clientHeight + 1);
+  }
+
+  function updateZoomable(image) {
+    var on = !image.closest("a") && isShrunk(image);
+    if (on === image.classList.contains("xedown-zoomable")) { return; }
+    toggleClass(image, "xedown-zoomable", on);
+    if (on) {
+      image.setAttribute("tabindex", "0");
+      image.setAttribute("role", "button");
+      var alt = image.getAttribute("alt") || "";
+      image.setAttribute("aria-label",
+                         alt ? "View full size: " + alt : "View image full size");
+    } else {
+      image.removeAttribute("tabindex");
+      image.removeAttribute("role");
+      image.removeAttribute("aria-label");
+    }
+  }
+
+  function refreshZoomable() {
+    var root = content();
+    if (!root || config.purpose !== "preview") { return; }
+    var images = root.querySelectorAll("img");
+    for (var i = 0; i < images.length; i++) { updateZoomable(images[i]); }
+  }
+
+  function watchZoomableImages(root) {
+    var images = root.querySelectorAll("img");
+    for (var i = 0; i < images.length; i++) {
+      (function (image) {
+        image.addEventListener("load", function () { updateZoomable(image); });
+        if (image.complete) { updateZoomable(image); }
+        image.addEventListener("click", function (event) {
+          if (!image.classList.contains("xedown-zoomable")) { return; }
+          event.preventDefault();
+          openImage(image);
+        });
+        image.addEventListener("keydown", function (event) {
+          if (!image.classList.contains("xedown-zoomable")) { return; }
+          if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            openImage(image);
+          }
+        });
+      })(images[i]);
+    }
+  }
+
+  var VIEWER_KEYS = { ArrowUp: 1, ArrowDown: 1, ArrowLeft: 1, ArrowRight: 1,
+                      PageUp: 1, PageDown: 1, Home: 1, End: 1, " ": 1, Tab: 1 };
+
+  function openImage(image) {
+    closeImage(false);
+    hideFootnote();
+    viewer = document.createElement("div");
+    viewer.className = "xedown-image-viewer";
+    viewer.setAttribute("role", "dialog");
+    viewer.setAttribute("aria-modal", "true");
+    viewer.setAttribute("aria-label", image.getAttribute("alt") || "Image");
+    viewer.tabIndex = -1;
+    var full = document.createElement("img");
+    full.className = "xedown-image-viewer-image";
+    full.src = image.currentSrc || image.src;
+    full.alt = image.getAttribute("alt") || "";
+    viewer.appendChild(full);
+    viewer.addEventListener("click", function () { closeImage(true); });
+    /* The page under it stays where it is -- and, side by side, so does
+       the source that follows it. */
+    viewer.addEventListener("wheel", function (event) { event.preventDefault(); },
+                            { passive: false });
+    viewer.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" || event.key === "Enter") {
+        event.preventDefault();
+        event.stopPropagation();
+        closeImage(true);
+      } else if (VIEWER_KEYS[event.key]) {
+        event.preventDefault();
+      }
+    });
+    viewerReturn = image;
+    document.body.appendChild(viewer);
+    viewer.focus();
+    reportOverlay();
+  }
+
+  function closeImage(restoreFocus) {
+    if (!viewer) { return; }
+    viewer.parentNode.removeChild(viewer);
+    viewer = null;
+    var back = viewerReturn;
+    viewerReturn = null;
+    if (restoreFocus && back && back.isConnected) { back.focus({ preventScroll: true }); }
+    reportOverlay();
+  }
+
   /* A zoom changes the viewport in CSS pixels, which can tip a block either
-     way; so can any resize the per-block observer would not see. */
+     way; so can any resize the per-block observer would not see. The same
+     goes for whether an image is shrunk. */
   window.addEventListener("resize", refreshCodeBlocks);
+  window.addEventListener("resize", refreshZoomable);
 
   /* Every 120ms on its own; every frame while another pane follows this
      one (side by side), where a slower report visibly drags the source
@@ -1283,6 +1622,9 @@
     scrollToLine: scrollToLine,
     setFollow: setFollow,
     scrollToAnchor: scrollToAnchor,
+    rememberPlace: rememberPlace,
+    dismiss: dismiss,
+    goBack: goBack,
     setMetrics: setMetrics,
     setConfig: setConfig,
     copyResult: copyResult,

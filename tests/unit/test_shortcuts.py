@@ -523,3 +523,42 @@ def test_every_zoom_key_is_in_handled_keys():
     for key_name in shortcuts.ZOOM_KEYS:
         assert key_name in shortcuts.HANDLED_KEYS
     assert shortcuts.SHIFTED_ZOOM_KEYS <= set(shortcuts.ZOOM_KEYS)
+
+
+def test_escape_closes_what_the_page_shows_over_itself_first():
+    # A footnote's preview or an image full size: xed would take Escape
+    # before the page saw it.
+    for search_open in (False, True):
+        assert (
+            _route(
+                key_name="escape",
+                control_only=False,
+                no_modifier=True,
+                search_open=search_open,
+                overlay_open=True,
+            )
+            is shortcuts.KeyAction.DISMISS
+        )
+
+
+def test_escape_with_an_overlay_is_not_ours_over_the_source_or_in_an_entry():
+    assert (
+        _route(
+            key_name="escape",
+            control_only=False,
+            no_modifier=True,
+            previewing=False,
+            overlay_open=True,
+        )
+        is None
+    )
+    assert (
+        _route(
+            key_name="escape",
+            control_only=False,
+            no_modifier=True,
+            focus_is_editable=True,
+            overlay_open=True,
+        )
+        is None
+    )
