@@ -17,8 +17,8 @@ an HTML allowlist under a strict content security policy.
 
 ## Why xedown?
 
-- **Stay in xed.** Preview and source occupy the same tab and remember their
-  own scroll positions.
+- **Stay in xed.** Preview and source occupy the same tab, and switching
+  between them keeps your place: the other side opens at the same paragraph.
 - **Read comfortably.** Four responsive themes follow the desktop's light or
   dark appearance, with adjustable width and text size, and browser-style
   zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
@@ -136,8 +136,10 @@ The mode and refresh actions also appear in xed's *View* menu.
 ## Important limitations
 
 - xedown supports selected GitHub-flavored Markdown behavior, not full GFM.
-- Preview and Markdown keep independent scroll positions; they are not
-  synchronized to corresponding source lines.
+- Keeping your place across a mode switch is matched block by block: inside
+  a long paragraph, list or table the position is estimated, and a block of
+  raw HTML is placed by the blocks around it. Panes do not scroll together;
+  the match happens when you switch.
 - Rendering runs on xed's main thread. Large-document guards reduce automatic
   work, but a requested render can still pause the editor.
 - Preview can follow a disk change while xed's source buffer waits for you to

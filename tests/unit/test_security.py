@@ -98,6 +98,14 @@ _NEVER_EMITTED_ATTRIBUTES = frozenset(
     }
 )
 
+# The one `data-` attribute that may appear, pinned here by name and value
+# shape rather than read from the sanitizer, for the same reason as the list
+# above: widening the sanitizer must not widen this audit with it. It is the
+# block's source line, which the page reads to keep the reader's place
+# across a mode switch -- a number, never a URI or a script.
+_SOURCE_LINE_ATTRIBUTE = "data-source-line"
+_SOURCE_LINE_VALUE = re.compile(r"[0-9]{1,9}")
+
 
 class _Auditor(HTMLParser):
     """Collects everything wrong with a rendered fragment.
@@ -143,6 +151,10 @@ class _Auditor(HTMLParser):
             name = (raw_name or "").lower()
             if _EVENT_HANDLER.match(name):
                 self.problems.append(f"<{tag} {name}=…> is an event handler")
+                continue
+            if name == _SOURCE_LINE_ATTRIBUTE:
+                if not _SOURCE_LINE_VALUE.fullmatch(value or ""):
+                    self.problems.append(f"<{tag} {name}={value!r}> is not a line")
                 continue
             if name in _NEVER_EMITTED_ATTRIBUTES or name.startswith("data-"):
                 self.problems.append(f"<{tag} {name}=…> must never be emitted")
@@ -638,18 +650,36 @@ def test_no_allowed_attribute_is_one_of_the_forbidden_names():
     anyone noticing what it admits.
     """
     assert not _every_allowed_attribute() & _NEVER_EMITTED_ATTRIBUTES
-    assert not {n for n in _every_allowed_attribute() if n.startswith("data-")}
+    data_names = {n for n in _every_allowed_attribute() if n.startswith("data-")}
+    assert data_names == {_SOURCE_LINE_ATTRIBUTE}
 
 
-def test_the_global_attribute_set_is_the_three_inert_ones():
+def test_the_global_attribute_set_is_the_four_inert_ones():
     """Pinned by value, because a global attribute lands on *every* element.
 
-    `dir`, `id` and `title` carry no URI and no scripting surface, which is
-    the rule an addition here is measured against. A fourth would apply to
-    every element in the allowlist at once, so it deserves the same
-    deliberate edit `ALLOWED_URI_SCHEMES` gets.
+    `dir`, `id`, `title` and `data-source-line` carry no URI and no
+    scripting surface, which is the rule an addition here is measured
+    against. The fourth was that deliberate edit: a block's source line, a
+    number filtered to digits, which the page reads to keep the reader's
+    place across a mode switch. A fifth would apply to every element in the
+    allowlist at once, so it deserves the same deliberate edit
+    `ALLOWED_URI_SCHEMES` gets.
     """
-    assert sanitizer._GLOBAL_ATTRIBUTES == frozenset({"dir", "id", "title"})
+    assert sanitizer._GLOBAL_ATTRIBUTES == frozenset(
+        {"dir", "id", "title", "data-source-line"}
+    )
+
+
+@pytest.mark.parametrize(
+    "value", ["1", "0", "123456789", "-1", "1.5", " 1", "1e3", "٧", "1234567890"]
+)
+def test_a_source_line_is_digits_or_nothing(value):
+    """Its value checked against the pattern pinned in this file, not the
+    sanitizer's own -- so loosening the sanitizer's filter fails here."""
+    fragment = sanitizer.sanitize(f'<p data-source-line="{value}">x</p>')
+    kept = _SOURCE_LINE_VALUE.fullmatch(value) is not None
+    assert ("data-source-line" in fragment) is kept
+    assert_inert(fragment)
 
 
 def test_style_is_refused_on_every_element_that_survives():

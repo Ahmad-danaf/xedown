@@ -75,7 +75,14 @@ _VOID_ELEMENTS = frozenset({"br", "col", "hr", "img", "input"})
 # the renderer cannot infer, such as a bare path inside Arabic prose. It is
 # inert presentational HTML — no scheme, no script surface — and its value is
 # filtered to an allowlist below.
-_GLOBAL_ATTRIBUTES = frozenset({"dir", "id", "title"})
+#
+# `data-source-line` is the buffer line a block starts on, which the page
+# reads to keep the reader's place across a mode switch (see
+# `mdext.SOURCE_LINE_ATTRIBUTE`). It names a number and nothing else -- no
+# URI, no scripting surface -- and is filtered to digits below. A document can
+# write one itself in raw HTML; the worst that does is misplace its own
+# reader, and the host clamps whatever line comes back to the buffer.
+_GLOBAL_ATTRIBUTES = frozenset({"dir", "id", "title", "data-source-line"})
 
 _ALLOWED_DIR_VALUES = frozenset({"ltr", "rtl", "auto"})
 
@@ -94,6 +101,11 @@ _ALLOWED_ALIGN_VALUES = frozenset({"left", "center", "right", "justify"})
 # edit.
 _START_RE = re.compile(r"-?[0-9]+")
 _MAX_START_DIGITS = 10
+
+# A line number: digits only, no sign and no surrounding space, since nothing
+# but `mdext` should ever have produced one. Nine digits is far past any
+# buffer xed can open; the cap only keeps an absurd literal off the page.
+_SOURCE_LINE_RE = re.compile(r"[0-9]{1,9}")
 
 ALLOWED_ATTRIBUTES = {
     "a": frozenset({"href", "name"}),
@@ -237,6 +249,8 @@ def _filter_attribute_value(name, value):
         return _filter_align(value) or None
     if name == "start":
         return _filter_start(value) or None
+    if name == "data-source-line":
+        return value if _SOURCE_LINE_RE.fullmatch(value or "") else None
     return value
 
 

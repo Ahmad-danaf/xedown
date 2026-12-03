@@ -106,8 +106,8 @@ explained inline below.
 | 2 | Open a `.md` file, for example `tests/fixtures/showcase.md` | Opens in Preview mode with a mode bar at the top of the tab |
 | 3 | Open a `.markdown` file (a copy of `tests/fixtures/showcase.md` renamed) | Same behaviour |
 | 4 | Open a `.txt` file | No mode bar; *View → Toggle Markdown Preview* is visibly greyed out |
-| 5 | Click **Markdown** | Source appears with text and cursor position intact |
-| 6 | Click **Preview** | Rendered document returns at its previous scroll position |
+| 5 | Click **Markdown** | Source appears with its text intact, scrolled to the part of the document the preview was showing |
+| 6 | Click **Preview** | Rendered document returns at the same place |
 | 7 | Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Toggles the same way as the buttons |
 | 8 | Edit in Markdown mode, switch to Preview | Preview shows the edited content |
 | 9 | Type in Markdown mode | No rendering work happens until you switch (no lag, no flicker) |
@@ -248,6 +248,10 @@ explained inline below.
 | 144 | In a Markdown document of your own, add a fenced block holding one 300-character line with no spaces, a fenced `bash` block with a long command, and a short fenced block, then open Preview | The two long blocks fade out at the right edge and show `↔ N more characters · Wrap lines` underneath. The short block has no fade and no footer. Scrolling a long block sideways (Shift+wheel) moves the fade: it shows on the left once you leave the start, and leaves the right once you reach the end |
 | 145 | Click **Wrap lines** on the `bash` block, then type a word in the Markdown source and switch back to Preview | The block wraps inside the column, each continuation indented under its own line, with the syntax colours unchanged, and the footer reads `Wrapped · Unwrap`. It is still wrapped after the edit. **Copy** on it pastes the original single line, with no extra line breaks |
 | 146 | With that block wrapped, press <kbd>Ctrl</kbd>+<kbd>F</kbd> and search for a word from it, then click **Unwrap**; then press <kbd>Ctrl</kbd>+<kbd>=</kbd> a few times | The match count does not change when you unwrap, and the matches stay highlighted. While zooming, a block that starts to overflow gains its footer, and one that no longer overflows loses it |
+| 147 | Open `docs/manual-smoke-test.md` in Preview, scroll until row 100 of the big table is at the top of the window, put nothing in focus, and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | The source opens with the line for row 100 at or near the top, not at the table's header. The cursor is on that top line, so typing a letter puts it there |
+| 148 | In Markdown mode, click into a paragraph in the middle of the window and select a word, then press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> twice without scrolling | The preview opened at the same paragraph, and back in the source the view is where it was, the cursor has not moved and the word is still selected |
+| 149 | In Markdown mode, scroll to the middle of a long fenced code block and switch to Preview | The preview opens partway down the same code block, not at the block before it |
+| 150 | Open `tests/fixtures/edge-cases.md`, switch to Markdown, scroll so `### Table with Arabic cells` is at the top, switch to Preview, then back | Each switch lands at that section. Nothing in the rendered page has changed: the code blocks, the table and the right-to-left sections look exactly as before |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

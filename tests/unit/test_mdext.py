@@ -15,9 +15,12 @@ def convert():
     markdown_module = vendoring.import_markdown()
 
     def _convert(text):
+        # Without the source-line tags: these tests pin the parse, and
+        # `test_sourcelines.py` pins the tags, including that they change
+        # nothing else.
         md = markdown_module.Markdown(
             extensions=list(vendoring.MARKDOWN_EXTENSIONS)
-            + make_extensions(markdown_module)
+            + make_extensions(markdown_module, source_lines=False)
         )
         return md.convert(text)
 
@@ -1015,7 +1018,7 @@ CLEAN_FIXTURES = (
 
 def _convert_without_list_interrupt(markdown_module, text):
     """Convert with every xedown extension except this brief's."""
-    extensions = make_extensions(markdown_module)
+    extensions = make_extensions(markdown_module, source_lines=False)
     kept = [e for e in extensions if type(e).__name__ != "ListInterruptExtension"]
     # Without this, a renamed class would silently filter nothing and leave
     # the parity test below comparing a converter to itself, passing forever.
@@ -1046,7 +1049,7 @@ def test_the_edge_cases_fixture_is_the_one_document_that_changes(convert):
 
 def _convert_without_list_indentation(markdown_module, text):
     """Convert with every xedown extension except task 15's."""
-    extensions = make_extensions(markdown_module)
+    extensions = make_extensions(markdown_module, source_lines=False)
     kept = [e for e in extensions if type(e).__name__ != "ListIndentationExtension"]
     assert len(kept) == len(extensions) - 1, "ListIndentationExtension was not found"
     md = markdown_module.Markdown(extensions=list(vendoring.MARKDOWN_EXTENSIONS) + kept)

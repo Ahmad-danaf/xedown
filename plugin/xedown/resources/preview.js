@@ -949,6 +949,7 @@
     watchCodeBlocks(root);
     watchImages(root);
     wrapWideTables(root);
+    collectLineAnchors();
   }
 
   function maxScroll() {
@@ -962,8 +963,134 @@
 
   function setScroll(fraction) {
     var value = Number(fraction);
-    if (!isFinite(value) || value <= 0) { window.scrollTo(0, 0); return; }
-    window.scrollTo(0, Math.round(maxScroll() * Math.min(value, 1)));
+    if (!isFinite(value) || value <= 0) { window.scrollTo(0, 0); }
+    else { window.scrollTo(0, Math.round(maxScroll() * Math.min(value, 1))); }
+    reportScroll();
+  }
+
+  /* Keeping the reader's place across a mode switch. Every top-level block
+     carries the buffer line it starts on (data-source-line, added by the
+     renderer). Between two tagged blocks, a position is interpolated both
+     ways -- halfway down a 40-row table is halfway down its 40 source lines
+     -- so a long block does not snap the reader back to its first line.
+
+     Elements are gathered once per decorate(), in document order. A line
+     that goes backwards is dropped: it can only have come from raw HTML in
+     the document writing its own attribute, and binary search needs the
+     lines and the positions to rise together. */
+  var lineAnchors = [];
+
+  function collectLineAnchors() {
+    var root = content() || document.body;
+    var found = root.querySelectorAll("[data-source-line]");
+    var kept = [];
+    var last = -1;
+    for (var i = 0; i < found.length; i++) {
+      var raw = found[i].getAttribute("data-source-line");
+      if (!/^[0-9]{1,9}$/.test(raw)) { continue; }
+      var line = parseInt(raw, 10);
+      if (line < last) { continue; }
+      kept.push({ element: found[i], line: line });
+      last = line;
+    }
+    lineAnchors = kept;
+  }
+
+  /* Positions are read lazily, inside the searches, so a report costs a
+     handful of layout reads rather than one per block. Tagged blocks are
+     top-level Markdown blocks -- raw HTML is never parsed, so nothing inside
+     a <details> carries a line -- which is why every one of them has a box
+     and the positions rise with the lines. */
+  function anchorTop(index) {
+    return lineAnchors[index].element.getBoundingClientRect().top + window.scrollY;
+  }
+
+  /* The last anchor whose top is at or above `y`, or -1. */
+  function lastAtOrAboveTop(y) {
+    var low = 0, high = lineAnchors.length - 1, found = -1;
+    while (low <= high) {
+      var middle = (low + high) >> 1;
+      if (anchorTop(middle) <= y) { found = middle; low = middle + 1; }
+      else { high = middle - 1; }
+    }
+    return found;
+  }
+
+  /* The last anchor whose line is at or above `line`, or -1. */
+  function lastAtOrAboveLine(line) {
+    var low = 0, high = lineAnchors.length - 1, found = -1;
+    while (low <= high) {
+      var middle = (low + high) >> 1;
+      if (lineAnchors[middle].line <= line) { found = middle; low = middle + 1; }
+      else { high = middle - 1; }
+    }
+    return found;
+  }
+
+  function atEnd() {
+    var limit = maxScroll();
+    return limit > 0 && window.scrollY >= limit - 1;
+  }
+
+  /* Where the reader is: the block at the top of the view, the line of the
+     block after it, and how far between the two the view starts. The last
+     block has no successor, so its fraction is through its own height and
+     the host runs it to the end of the buffer. `end` says the page is
+     scrolled as far as it goes, which no line can say: the last lines of a
+     document can never reach the top of the view. */
+  function locate() {
+    if (!lineAnchors.length) { return null; }
+    var y = window.scrollY;
+    var index = lastAtOrAboveTop(y);
+    if (index < 0) {
+      /* Above the first block: from the top of the buffer down to it. */
+      var headTop = anchorTop(0);
+      return { line: 0, next: lineAnchors[0].line,
+               fraction: headTop > 0 ? y / headTop : 0, end: atEnd() };
+    }
+    var top = anchorTop(index);
+    var next = index + 1 < lineAnchors.length ? index + 1 : -1;
+    var span = next >= 0 ? anchorTop(next) - top
+                         : lineAnchors[index].element.getBoundingClientRect().height;
+    var fraction = span > 0 ? Math.min(Math.max((y - top) / span, 0), 1) : 0;
+    return { line: lineAnchors[index].line,
+             next: next >= 0 ? lineAnchors[next].line : null,
+             fraction: fraction, end: atEnd() };
+  }
+
+  /* The inverse of locate(): put buffer line `line` (fractional) at the top
+     of the view. `lineCount` closes the last block's span. With nothing
+     tagged -- an error page, a document too large to preview yet -- the
+     plain fraction is used instead, as it was before line tags existed. */
+  function scrollToLine(line, lineCount, fallback) {
+    var target = Number(line);
+    if (!lineAnchors.length || !isFinite(target)) { setScroll(fallback); return; }
+    var y;
+    var index = lastAtOrAboveLine(target);
+    if (index < 0) {
+      var first = lineAnchors[0];
+      y = first.line > 0 ? anchorTop(0) * Math.max(target, 0) / first.line : 0;
+    } else {
+      var current = lineAnchors[index];
+      var top = anchorTop(index);
+      var hasNext = index + 1 < lineAnchors.length;
+      var endLine = hasNext ? lineAnchors[index + 1].line
+                            : Math.max(Number(lineCount) || 0, current.line + 1);
+      var span = hasNext ? anchorTop(index + 1) - top
+                         : current.element.getBoundingClientRect().height;
+      var lines = endLine - current.line;
+      var fraction = lines > 0
+        ? Math.min(Math.max((target - current.line) / lines, 0), 1) : 0;
+      y = top + fraction * span;
+    }
+    window.scrollTo(0, Math.round(Math.min(Math.max(y, 0), maxScroll())));
+    reportScroll();
+  }
+
+  /* Immediate, not throttled: called after the host has placed the view,
+     so the host's idea of where the reader is never lags a restore. */
+  function reportScroll() {
+    post({ type: "scroll", value: getScroll(), anchor: locate() });
   }
 
   /* Content width and text size are two custom properties the base
@@ -1034,7 +1161,7 @@
     reportPending = true;
     window.setTimeout(function () {
       reportPending = false;
-      post({ type: "scroll", value: getScroll() });
+      reportScroll();
     }, 120);
   });
 
@@ -1042,6 +1169,7 @@
     replaceBody: replaceBody,
     setScroll: setScroll,
     getScroll: getScroll,
+    scrollToLine: scrollToLine,
     scrollToAnchor: scrollToAnchor,
     setMetrics: setMetrics,
     setConfig: setConfig,

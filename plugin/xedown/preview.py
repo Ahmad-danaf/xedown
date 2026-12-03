@@ -11,7 +11,7 @@ gi.require_version("WebKit2", "4.1")
 
 from gi.repository import Gdk, GLib, Gtk, WebKit2
 
-from . import a11y, pageready, zoom
+from . import a11y, pageready, sourcesync, zoom
 
 _MESSAGE_HANDLER = "xedown"
 
@@ -37,8 +37,15 @@ class PreviewView:
         self.on_zoom = on_zoom
         self._wheel = zoom.WheelAccumulator()
         self.last_scroll = 0.0
+        # Where the reader is, as a `sourcesync.Anchor`, from the same
+        # message as `last_scroll`; None when the page has no line tags (an
+        # error page, a deferred large document) or has not reported yet.
+        self.last_anchor = None
         self._loaded = False
         self._pending_scroll = 0.0
+        # A buffer line and the buffer's line count to restore on the next
+        # page ready, ahead of `_pending_scroll`; None to use the fraction.
+        self._pending_line = None
         # Remembered so a full page load can re-issue it: a fresh page is a
         # fresh JS context. Body swaps need no help -- preview.js re-applies
         # the search itself.
@@ -98,17 +105,23 @@ class PreviewView:
             "scroll-event", self._on_scroll_event
         )
 
-    def load_document(self, html, base_uri=None, restore_scroll=0.0):
+    def load_document(self, html, base_uri=None, restore_scroll=0.0, restore_line=None):
         """Load a complete page. Resets scroll reporting.
 
         `load_html` is asynchronous, so a scroll fraction to apply once the
         new page is actually in the DOM is remembered here rather than set
         immediately — setting it right after this call would run against
         the outgoing page, not the one being loaded.
+
+        `restore_line` is `(line, line_count)` to put a buffer line at the
+        top instead -- a switch from Markdown mode -- with `restore_scroll`
+        still the fallback for a page that carries no line tags.
         """
         self.last_scroll = 0.0
+        self.last_anchor = None
         self._loaded = False
         self._pending_scroll = restore_scroll
+        self._pending_line = restore_line
         self._page_ready.reset()
         self.widget.load_html(html, base_uri)
 
@@ -132,6 +145,20 @@ class PreviewView:
     def set_scroll(self, fraction):
         self._run(
             f"if (window.xedown) {{ window.xedown.setScroll({json.dumps(fraction)}); }}"
+        )
+
+    def scroll_to_line(self, line, line_count, fallback):
+        """Put buffer line `line` (fractional) at the top of the view.
+
+        `fallback` is the scroll fraction the page uses when it has no line
+        tags to place `line` by.
+        """
+        self._run(
+            "if (window.xedown) { window.xedown.scrollToLine("
+            + ", ".join(
+                json.dumps(float(v)) for v in (line, max(0, line_count), fallback)
+            )
+            + "); }"
         )
 
     def set_metrics(self, width_rem, size_px):
@@ -304,6 +331,7 @@ class PreviewView:
                 self.last_scroll = float(payload.get("value") or 0.0)
             except (TypeError, ValueError):
                 pass
+            self.last_anchor = sourcesync.parse_anchor(payload.get("anchor"))
         elif kind == "imageError" and self.on_image_error is not None:
             self.on_image_error(payload.get("src") or "")
         elif kind == "search" and self.on_search is not None:
@@ -451,8 +479,13 @@ class PreviewView:
                 "if (window.xedown && window.xedown.setWrapped) { "
                 "window.xedown.setWrapped(" + json.dumps(self._wrapped_blocks) + "); }"
             )
-        self.set_scroll(self._pending_scroll)
+        if self._pending_line is not None:
+            line, line_count = self._pending_line
+            self.scroll_to_line(line, line_count, self._pending_scroll)
+        else:
+            self.set_scroll(self._pending_scroll)
         self._pending_scroll = 0.0
+        self._pending_line = None
         # A reload (theme change, revert, external change) replaced the JS
         # context, so a search that is still live has to be asked for
         # again -- the page has no memory of it.

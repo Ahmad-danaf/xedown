@@ -8,6 +8,13 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- Switching modes keeps your place. Reading the preview, spotting a typo and
+  pressing <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> opens the source at
+  the same paragraph, and switching back opens the preview where you were in
+  the source. If the cursor would be off screen there, it moves to the top of
+  the view so typing lands where you are looking; a cursor already in view,
+  and any selection, stay put. Documents whose preview shows an error, or is
+  held back for size, keep each mode's own scroll position as before.
 - Preview zoom, the way a browser does it: <kbd>Ctrl</kbd>+scroll,
   <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>+</kbd> to zoom in,
   <kbd>Ctrl</kbd>+<kbd>-</kbd> to zoom out and <kbd>Ctrl</kbd>+<kbd>0</kbd> to

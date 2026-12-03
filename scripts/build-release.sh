@@ -121,6 +121,7 @@ REQUIRED=(
   "xedown/searchbar.py"
   "xedown/settings.py"
   "xedown/shortcuts.py"
+  "xedown/sourcesync.py"
   "xedown/stylesheets.py"
   "xedown/stylewatcher.py"
   "xedown/themes.py"

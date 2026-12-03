@@ -22,6 +22,7 @@ from . import (
     remoteimages,
     renderer,
     settings,
+    sourcesync,
     stylesheets,
     stylewatcher,
     zoom,
@@ -53,6 +54,13 @@ RELOAD_LABEL = "Reload…"
 # Weak, so a controller that escapes teardown leaves the set anyway rather
 # than leaking for the life of xed. A count, never a source of truth about
 # which controller a view has.
+# How long `_place_source_at_line` waits for the text view to finish a
+# scroll before settling the rest of the place and the cursor anyway: twenty
+# checks a frame apart, about a third of a second. A view that never reports
+# arriving -- a buffer still being measured -- is settled where it stands.
+_PLACE_SETTLE_TRIES = 20
+_PLACE_SETTLE_INTERVAL_MS = 16
+
 _live_controllers = weakref.WeakSet()
 
 
@@ -149,6 +157,11 @@ class TabController:
         # in another tab -- which is the point, since the grant is about the
         # document the reader looked at and decided to trust.
         self._remote_unblocked = False
+        # An invisible buffer mark `_place_source_at_line` scrolls to. A mark
+        # rather than an iter because `scroll_to_mark` waits for line heights
+        # to be computed, where `scroll_to_iter` uses whatever estimate is
+        # current. Created on first use, deleted in `deactivate`.
+        self._place_mark = None
 
     def activate(self):
         self._active = True
@@ -176,6 +189,7 @@ class TabController:
                 pass
         self._handlers = []
         self._detach_focus_watch()
+        self._delete_place_mark()
         # Also cleared by the line above; stated here so the guarantee that a
         # torn-down controller holds no other tab's view (and so no other
         # tab's buffer) does not depend on that call staying where it is.
@@ -461,6 +475,9 @@ class TabController:
             self._deferred_size_label = None
             self._apply_size_guard()
         announce = not initial and not self.modebar.has_focus_inside()
+        # Read before anything moves: the line the reader is at in the mode
+        # being left. Never on the build-time call, which has no "before".
+        place = None if initial else self._current_place()
         self._remember_scroll(self.state.mode)
         self.state.mode = mode
         self.modebar.set_mode(mode)
@@ -468,12 +485,21 @@ class TabController:
             self._remember_mode(mode)
 
         if mode is Mode.PREVIEW:
+            line_count = self.document.get_line_count()
+            fraction = self.state.preview_scroll
+            line = None
+            if place is sourcesync.END:
+                fraction = 1.0
+            elif place is not None:
+                line = (place, line_count)
             if self.state.preview_stale:
                 # A full reload is async; the scroll fraction is applied by
                 # PreviewView once the new page actually finishes loading.
-                self._reload_preview(restore_scroll=self.state.preview_scroll)
+                self._reload_preview(restore_scroll=fraction, restore_line=line)
+            elif line is not None:
+                self.preview.scroll_to_line(place, line_count, fraction)
             else:
-                self.preview.set_scroll(self.state.preview_scroll)
+                self.preview.set_scroll(fraction)
             self.frame.set_no_show_all(True)
             self.frame.hide()
             # Mirror the frame: clear no-show-all before show_all(), since
@@ -496,7 +522,10 @@ class TabController:
             self.frame.set_no_show_all(False)
             self.frame.show()
             if not initial:
-                self._restore_source_scroll()
+                if place is not None:
+                    self._place_source_at_line(place)
+                else:
+                    self._restore_source_scroll()
                 self.view.grab_focus()
         self._update_refresh_cue()
         self._update_zoom_cue()
@@ -698,6 +727,147 @@ class TabController:
             if isinstance(scroller, Gtk.ScrolledWindow)
             else None
         )
+
+    def _current_place(self):
+        """Where the reader is, in the mode about to be left.
+
+        A fractional buffer line, `sourcesync.END` for the bottom of the
+        document, or None. From Markdown mode, the top of the source view.
+        From Preview, the place the page last reported, which is None for a
+        page with no line tags -- an error page, a deferred large document --
+        and the caller then falls back to the plain scroll fraction each mode
+        kept before this existed.
+        """
+        if self.state.mode is Mode.SOURCE:
+            adjustment = self._source_adjustment()
+            if adjustment is not None and sourcesync.at_end(
+                adjustment.get_value(),
+                adjustment.get_upper(),
+                adjustment.get_page_size(),
+            ):
+                return sourcesync.END
+            return self._source_top_line()
+        if self.preview is None:
+            return None
+        return sourcesync.anchor_to_place(
+            self.preview.last_anchor, self.document.get_line_count()
+        )
+
+    def _source_top_line(self):
+        rect = self.view.get_visible_rect()
+        if rect.height <= 0:
+            return None
+        line_iter, line_top = self.view.get_line_at_y(rect.y)
+        _y, height = self.view.get_line_yrange(line_iter)
+        return sourcesync.top_line(line_iter.get_line(), rect.y - line_top, height)
+
+    def _place_source_at_line(self, place):
+        """Show the source at `place`: a fractional line at the top, or END.
+
+        Two steps, each a main-loop turn apart. `scroll_to_mark` brings the
+        line's start to the top, and only it can be trusted to: it waits for
+        line heights to be computed, where any arithmetic on a line that has
+        not been laid out yet uses an estimate. Then, with that line laid
+        out, the view moves the rest of the way into it -- a soft-wrapped
+        paragraph is one buffer line many rows tall -- and the cursor is
+        looked at where it really is on screen. Content is never touched.
+
+        The first step is deferred like `_restore_source_scroll`: the frame
+        has only just been shown.
+        """
+
+        def start():
+            if not self._built:
+                return False
+            buffer = self.document
+            count = buffer.get_line_count()
+            if place is sourcesync.END:
+                line, within = count - 1, 0.0
+                mark_iter, align = buffer.get_end_iter(), 1.0
+            else:
+                line, within = sourcesync.split_line(place, count)
+                mark_iter, align = buffer.get_iter_at_line(line), 0.0
+            if self._place_mark is None:
+                self._place_mark = buffer.create_mark(None, mark_iter, True)
+            else:
+                buffer.move_mark(self._place_mark, mark_iter)
+            self.view.scroll_to_mark(self._place_mark, 0.0, True, 0.0, align)
+            GLib.idle_add(finish, line, within, 0)
+            return False
+
+        def landed():
+            # Has `scroll_to_mark` actually got there? It does its work over
+            # the text view's own validation passes, and how many that takes
+            # depends on how much of the buffer is still unmeasured -- the
+            # bottom of a long document takes more than one main-loop turn.
+            adjustment = self._source_adjustment()
+            if adjustment is None:
+                return True
+            value = adjustment.get_value()
+            upper, page = adjustment.get_upper(), adjustment.get_page_size()
+            if upper <= page or sourcesync.at_end(value, upper, page):
+                return True
+            if place is sourcesync.END:
+                return False
+            mark_y = self.view.get_iter_location(
+                self.document.get_iter_at_mark(self._place_mark)
+            ).y
+            return abs(mark_y - value) <= 1
+
+        def finish(line, within, tries):
+            if not self._built:
+                return False
+            if not landed() and tries < _PLACE_SETTLE_TRIES:
+                GLib.timeout_add(
+                    _PLACE_SETTLE_INTERVAL_MS, finish, line, within, tries + 1
+                )
+                return False
+            adjustment = self._source_adjustment()
+            if adjustment is not None and place is not sourcesync.END and within:
+                line_y, height = self.view.get_line_yrange(
+                    self.document.get_iter_at_line(line)
+                )
+                limit = adjustment.get_upper() - adjustment.get_page_size()
+                adjustment.set_value(min(max(line_y + within * height, 0), limit))
+            self._bring_cursor_into_view()
+            return False
+
+        GLib.idle_add(start)
+
+    def _bring_cursor_into_view(self):
+        """Move the cursor to the top row of the view, if it is not in view.
+
+        See `sourcesync.cursor_should_move`. The top row is the first one
+        wholly on screen, so the cursor never lands on a row the view would
+        then have to scroll to show.
+        """
+        buffer = self.document
+        rect = self.view.get_visible_rect()
+        cursor = self.view.get_iter_location(
+            buffer.get_iter_at_mark(buffer.get_insert())
+        )
+        if not sourcesync.cursor_should_move(
+            cursor.y, cursor.y + cursor.height, rect.y, rect.y + rect.height
+        ):
+            return
+        found, row = self.view.get_iter_at_location(rect.x, rect.y)
+        if not found:
+            row = self.view.get_line_at_y(rect.y)[0]
+        if self.view.get_iter_location(row).y < rect.y:
+            if not self.view.forward_display_line(row):
+                return
+            self.view.backward_display_line_start(row)
+        buffer.place_cursor(row)
+
+    def _delete_place_mark(self):
+        mark, self._place_mark = self._place_mark, None
+        if mark is None:
+            return
+        try:
+            if not mark.get_deleted():
+                self.document.delete_mark(mark)
+        except (TypeError, RuntimeError):
+            pass  # the buffer is already being finalized
 
     def _restore_source_scroll(self):
         def apply_scroll():
@@ -1201,7 +1371,7 @@ class TabController:
         self.state.preview_stale = False
         self._update_refresh_cue()
 
-    def _reload_preview(self, error=None, restore_scroll=0.0):
+    def _reload_preview(self, error=None, restore_scroll=0.0, restore_line=None):
         if self.preview is None:
             return
         # Built even for the error branch: an unrendered stats object is
@@ -1237,6 +1407,7 @@ class TabController:
             html,
             ("file://" + base_dir + "/") if base_dir else None,
             restore_scroll=restore_scroll,
+            restore_line=restore_line,
         )
         # Asks the page, not the caller's belief about which branch made it:
         # `render_document` never raises, so `error is None` stays true even
