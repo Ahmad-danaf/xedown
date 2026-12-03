@@ -23,6 +23,9 @@ class PreviewView:
     # rather than shipped through the message channel and into the
     # clipboard, and reported as a failure so the button says so.
     MAX_COPY_CHARS = 1024 * 1024
+    # More code blocks than any document has; a longer list from the page is
+    # nonsense, and is dropped rather than stored.
+    MAX_WRAPPED_BLOCKS = 10000
 
     def __init__(self, on_link=None, on_image_error=None, on_search=None, on_zoom=None):
         self.on_link = on_link
@@ -40,6 +43,11 @@ class PreviewView:
         # fresh JS context. Body swaps need no help -- preview.js re-applies
         # the search itself.
         self._search_request = None
+        # Which code blocks the reader wrapped, by position. Kept here rather
+        # than in the page because a full load -- switching back to Preview
+        # after editing in Markdown mode, a theme change -- starts a fresh
+        # script that remembers nothing. Re-issued on every page ready.
+        self._wrapped_blocks = []
         # Whichever of the page's "ready" message or LoadEvent.FINISHED
         # arrives first does the post-load work. Reset on every
         # `load_document`, not only here, or the second document loaded into
@@ -307,8 +315,20 @@ class PreviewView:
             self.on_search(count, bool(payload.get("capped")), token)
         elif kind == "copy":
             self._copy_to_clipboard(payload.get("token"), payload.get("text"))
+        elif kind == "wrap":
+            self._note_wrapped(payload.get("blocks"))
         elif kind == "ready":
             self._on_page_ready()
+
+    def _note_wrapped(self, blocks):
+        """Remember the page's list of wrapped code blocks, if it is one."""
+        if not isinstance(blocks, list) or len(blocks) > self.MAX_WRAPPED_BLOCKS:
+            return
+        if not all(
+            isinstance(n, int) and not isinstance(n, bool) and n >= 0 for n in blocks
+        ):
+            return
+        self._wrapped_blocks = sorted(set(blocks))
 
     def _copy_to_clipboard(self, token, text):
         """Put a code block on the clipboard on the page's behalf.
@@ -424,6 +444,13 @@ class PreviewView:
         """
         if not self._page_ready.ready():
             return
+        # Before the scroll restore and the search: wrapping changes the
+        # page's height and its text nodes, and both of those read them.
+        if self._wrapped_blocks:
+            self._run(
+                "if (window.xedown && window.xedown.setWrapped) { "
+                "window.xedown.setWrapped(" + json.dumps(self._wrapped_blocks) + "); }"
+            )
         self.set_scroll(self._pending_scroll)
         self._pending_scroll = 0.0
         # A reload (theme change, revert, external change) replaced the JS
@@ -453,4 +480,5 @@ class PreviewView:
         self.on_search = None
         self.on_zoom = None
         self._search_request = None
+        self._wrapped_blocks = []
         self.widget.destroy()

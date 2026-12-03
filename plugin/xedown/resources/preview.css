@@ -265,7 +265,9 @@ pre code.hljs {
    The fades sit over <pre>'s inner edge, physical left and right because
    <pre> is always left-to-right. `--xedown-code-radius` is the theme's own
    corner radius, read off <pre> by the script, so the fade's corners follow
-   the border's curve in every theme. */
+   the border's curve in every theme, and `--xedown-code-fade` is whatever
+   colour is actually behind the code (the `minimal` theme draws code on the
+   page background, not on a surface of its own). */
 .xedown-code-block::before,
 .xedown-code-block::after {
   content: "";
@@ -281,13 +283,13 @@ pre code.hljs {
   left: 1px;
   border-radius: max(0px, calc(var(--xedown-code-radius, 0px) - 1px)) 0 0
     max(0px, calc(var(--xedown-code-radius, 0px) - 1px));
-  background: linear-gradient(to left, transparent, var(--xedown-code-bg) 85%);
+  background: linear-gradient(to left, transparent, var(--xedown-code-fade, var(--xedown-code-bg)) 85%);
 }
 .xedown-code-block::after {
   right: 1px;
   border-radius: 0 max(0px, calc(var(--xedown-code-radius, 0px) - 1px))
     max(0px, calc(var(--xedown-code-radius, 0px) - 1px)) 0;
-  background: linear-gradient(to right, transparent, var(--xedown-code-bg) 85%);
+  background: linear-gradient(to right, transparent, var(--xedown-code-fade, var(--xedown-code-bg)) 85%);
 }
 .xedown-code-block.xedown-more-left::before,
 .xedown-code-block.xedown-more-right::after { opacity: 1; }

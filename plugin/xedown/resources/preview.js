@@ -209,27 +209,43 @@
      watched were replaced along with the body. */
   var codeObserver = typeof ResizeObserver === "function"
     ? new ResizeObserver(function (entries) {
+      var wrappers = [];
       for (var i = 0; i < entries.length; i++) {
-        var wrapper = entries[i].target.parentNode;
-        if (wrapper) { refreshCodeBlock(wrapper); }
+        var pre = entries[i].target;
+        var width = entries[i].contentRect.width;
+        /* Observing reports every block once straight away, at the width
+           decorate() has just measured: only a real change is worth a
+           second pass over the page. */
+        if (observedWidths.get(pre) === width) { continue; }
+        observedWidths.set(pre, width);
+        if (pre.parentNode) { wrappers.push(pre.parentNode); }
       }
+      if (wrappers.length) { refreshWrappers(wrappers); }
     })
     : null;
 
   var measureContext = null;
+  /* Column width by font, so a page of blocks in one font measures once. */
+  var columnWidths = {};
+  /* Each <pre>'s width when last measured, so the observer can tell a resize
+     from its own first report. */
+  var observedWidths = new WeakMap();
 
   /* One column of the code font, in CSS pixels. Measured off-DOM on a
      canvas, so asking never changes the layout it is asking about. */
   function columnWidth(code) {
     try {
-      if (!measureContext) {
-        measureContext = document.createElement("canvas").getContext("2d");
-      }
       var style = window.getComputedStyle(code);
-      measureContext.font = style.fontStyle + " " + style.fontWeight + " " +
+      var font = style.fontStyle + " " + style.fontWeight + " " +
         style.fontSize + " " + style.fontFamily;
-      var width = measureContext.measureText("0000000000").width / 10;
-      return width > 0 ? width : null;
+      if (!columnWidths[font]) {
+        if (!measureContext) {
+          measureContext = document.createElement("canvas").getContext("2d");
+        }
+        measureContext.font = font;
+        columnWidths[font] = measureContext.measureText("0000000000").width / 10;
+      }
+      return columnWidths[font] > 0 ? columnWidths[font] : null;
     } catch (e) {
       return null;
     }
@@ -249,9 +265,11 @@
     return columns;
   }
 
-  function longestLine(code, tab) {
+  function longestLine(code, pre) {
     var text = sources.get(code);
     if (typeof text !== "string") { text = code.textContent || ""; }
+    /* tab-size is only worth a style lookup when there is a tab to size. */
+    var tab = text.indexOf("\t") >= 0 ? tabSize(pre) : 8;
     var lines = text.split("\n");
     var longest = 0;
     for (var i = 0; i < lines.length; i++) {
@@ -260,14 +278,13 @@
     return longest;
   }
 
-  function hiddenCharacters(pre, code) {
+  function hiddenCharacters(pre, code, preStyle) {
     var width = columnWidth(code);
     if (!width) { return 0; }
-    var style = window.getComputedStyle(pre);
-    var room = pre.clientWidth - parseFloat(style.paddingLeft) -
-      parseFloat(style.paddingRight);
+    var room = pre.clientWidth - parseFloat(preStyle.paddingLeft) -
+      parseFloat(preStyle.paddingRight);
     var visible = Math.floor(room / width);
-    return Math.max(1, longestLine(code, tabSize(pre)) - visible);
+    return Math.max(1, longestLine(code, pre) - visible);
   }
 
   function makeHint(wrapper) {
@@ -293,60 +310,124 @@
     return hint;
   }
 
+  /* Which sides have more to show, from the live scroll position. */
+  function fadesOf(pre, overflowing) {
+    var limit = pre.scrollWidth - pre.clientWidth;
+    var travelled = Math.abs(pre.scrollLeft);
+    return {
+      left: overflowing && travelled > 1,
+      right: overflowing && travelled < limit - 1
+    };
+  }
+
+  function applyFades(wrapper, fades) {
+    toggleClass(wrapper, "xedown-more-left", fades.left);
+    toggleClass(wrapper, "xedown-more-right", fades.right);
+  }
+
   /* The fades only: called on every scroll, so it reads positions and
      nothing else. */
   function updateCodeFades(wrapper) {
     var pre = wrapper.querySelector("pre");
     if (!pre) { return; }
-    var limit = pre.scrollWidth - pre.clientWidth;
-    var on = wrapper.classList.contains("xedown-overflowing");
-    var travelled = Math.abs(pre.scrollLeft);
-    toggleClass(wrapper, "xedown-more-left", on && travelled > 1);
-    toggleClass(wrapper, "xedown-more-right", on && travelled < limit - 1);
+    applyFades(wrapper, fadesOf(pre, wrapper.classList.contains("xedown-overflowing")));
   }
 
-  /* Whether the block overflows, and what its footer says. Called when the
-     block is built, resized or re-measured -- never per scroll. */
-  function refreshCodeBlock(wrapper) {
+  /* The first colour behind <pre> that is not transparent: the block's own
+     surface in most themes, the page itself in one (`minimal`) that draws
+     code on the page background. The fade has to be exactly this, or it
+     shows as a band rather than as text fading out. */
+  function surfaceBehind(element) {
+    for (var node = element; node && node.nodeType === 1; node = node.parentNode) {
+      var colour = window.getComputedStyle(node).backgroundColor;
+      if (colour && colour !== "transparent" && !/^rgba\(.*,\s*0\)$/.test(colour)) {
+        return colour;
+      }
+    }
+    return "";
+  }
+
+  /* Everything a block's cue depends on, read in one go. Kept apart from
+     `applyCodeMeasure`, which only writes, so refreshing every block on a
+     page lays it out once rather than once per block. */
+  function measureCodeBlock(wrapper) {
     var pre = wrapper.querySelector("pre");
     var code = pre ? pre.querySelector("code") : null;
-    if (!code) { return; }
+    if (!code) { return null; }
     var wrapped = wrapper.classList.contains("xedown-wrapped");
     var overflowing = !wrapped && pre.scrollWidth - pre.clientWidth > 1;
-    toggleClass(wrapper, "xedown-overflowing", overflowing);
-    wrapper.style.setProperty(
-      "--xedown-code-radius",
-      window.getComputedStyle(pre).borderTopRightRadius || "0px"
-    );
+    observedWidths.set(pre, pre.clientWidth - 0);
+    if (!overflowing) {
+      /* The common case, and the cheap one: nothing to draw, nothing to
+         measure. */
+      return {
+        wrapper: wrapper, wrapped: wrapped, overflowing: false,
+        fades: { left: false, right: false }
+      };
+    }
+    var preStyle = window.getComputedStyle(pre);
+    return {
+      wrapper: wrapper,
+      wrapped: wrapped,
+      overflowing: true,
+      fades: fadesOf(pre, true),
+      hidden: hiddenCharacters(pre, code, preStyle),
+      radius: preStyle.borderTopRightRadius || "0px",
+      surface: surfaceBehind(pre)
+    };
+  }
+
+  function applyCodeMeasure(m) {
+    var wrapper = m.wrapper;
+    toggleClass(wrapper, "xedown-overflowing", m.overflowing);
+    applyFades(wrapper, m.fades);
+    if (m.radius) { wrapper.style.setProperty("--xedown-code-radius", m.radius); }
+    if (m.surface) { wrapper.style.setProperty("--xedown-code-fade", m.surface); }
 
     var hint = wrapper.querySelector("." + HINT_CLASS);
-    if (overflowing || wrapped) {
+    if (m.overflowing || m.wrapped) {
       if (!hint) { hint = makeHint(wrapper); }
       var text = hint.querySelector(".xedown-code-hint-text");
       var button = hint.querySelector(".xedown-code-wrap");
-      if (wrapped) {
+      /* The label carries the state ("Wrap" or "Unwrap"); an aria-pressed
+         on top would have a screen reader say it twice. */
+      if (m.wrapped) {
         text.textContent = "Wrapped";
         button.textContent = "Unwrap";
         button.setAttribute("aria-label", "Unwrap long lines");
       } else {
-        var hidden = hiddenCharacters(pre, code);
-        text.textContent = "↔ " + hidden +
-          (hidden === 1 ? " more character" : " more characters");
+        text.textContent = "\u2194 " + m.hidden +
+          (m.hidden === 1 ? " more character" : " more characters");
         button.textContent = "Wrap lines";
         button.setAttribute("aria-label", "Wrap long lines");
       }
-      button.setAttribute("aria-pressed", wrapped ? "true" : "false");
       hint.hidden = false;
     } else if (hint) {
       hint.hidden = true;
     }
-    updateCodeFades(wrapper);
+  }
+
+  function refreshCodeBlock(wrapper) {
+    var m = measureCodeBlock(wrapper);
+    if (!m) { return; }
+    applyCodeMeasure(m);
+  }
+
+  function refreshWrappers(wrappers) {
+    var measured = [];
+    var i;
+    for (i = 0; i < wrappers.length; i++) {
+      var m = measureCodeBlock(wrappers[i]);
+      if (m) { measured.push(m); }
+    }
+    /* Writes only from here on: no layout is read back until the browser's
+       own next one. */
+    for (i = 0; i < measured.length; i++) { applyCodeMeasure(measured[i]); }
   }
 
   function refreshCodeBlocks() {
     var root = content() || document.body;
-    var wrappers = root.querySelectorAll(".xedown-code-block");
-    for (var i = 0; i < wrappers.length; i++) { refreshCodeBlock(wrappers[i]); }
+    refreshWrappers(root.querySelectorAll(".xedown-code-block"));
   }
 
   /* One block element per source line, so each line can hang its own
@@ -447,9 +528,37 @@
       if (index >= 0) {
         if (on) { wrappedBlocks[index] = true; } else { delete wrappedBlocks[index]; }
       }
+      /* The page forgets on a full reload -- which is what switching back to
+         Preview after editing in Markdown mode is -- so the host keeps the
+         list and hands it back through setWrapped(). */
+      post({ type: "wrap", blocks: wrappedIndexes() });
     }
     refreshCodeBlock(wrapper);
     if (search) { runSearch(search.query, search.caseSensitive, search.token); }
+  }
+
+  function wrappedIndexes() {
+    var list = [];
+    for (var key in wrappedBlocks) {
+      if (Object.prototype.hasOwnProperty.call(wrappedBlocks, key)) { list.push(Number(key)); }
+    }
+    return list;
+  }
+
+  /* The host's copy of the reader's choices, after a full page load. */
+  function setWrapped(indexes) {
+    wrappedBlocks = {};
+    if (Object.prototype.toString.call(indexes) === "[object Array]") {
+      for (var i = 0; i < indexes.length; i++) {
+        var n = Number(indexes[i]);
+        if (n >= 0 && n === Math.floor(n)) { wrappedBlocks[n] = true; }
+      }
+    }
+    var root = content() || document.body;
+    var wrappers = root.querySelectorAll(".xedown-code-block");
+    for (var w = 0; w < wrappers.length; w++) {
+      setBlockWrapped(wrappers[w], !!wrappedBlocks[w], false);
+    }
   }
 
   function watchCodeBlocks(root) {
@@ -467,8 +576,8 @@
       }
       if (codeObserver) { codeObserver.observe(pre); }
       if (wrappedBlocks[i]) { setBlockWrapped(wrapper, true, false); }
-      refreshCodeBlock(wrapper);
     }
+    refreshWrappers(wrappers);
   }
 
   /* A remote image can legitimately reach the DOM now: the renderer emits one
@@ -940,7 +1049,8 @@
     search: runSearch,
     setSearchIndex: setSearchIndex,
     clearSearch: clearSearch,
-    setImageMessage: setImageMessage
+    setImageMessage: setImageMessage,
+    setWrapped: setWrapped
   };
 
   if (document.readyState === "loading") {

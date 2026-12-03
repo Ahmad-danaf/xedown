@@ -21,8 +21,9 @@ All notable user-facing changes are documented here. The format follows
   (`↔ 141 more characters`), instead of clipping it behind a scrollbar that
   only appears on hover. **Wrap lines** wraps that block, with each
   continuation indented under its own line, and **Unwrap** puts it back. A
-  wrapped block stays wrapped while you edit, and Copy and Find are
-  unaffected. Blocks that fit look exactly as before.
+  wrapped block stays wrapped while you edit, when you switch back from
+  Markdown mode and when you change theme, and Copy and Find are unaffected.
+  Blocks that fit look exactly as before.
 
 ### Fixed
 

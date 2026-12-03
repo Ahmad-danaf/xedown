@@ -174,6 +174,7 @@ def test_script_exposes_the_host_interface(preview_js):
         "getScroll",
         "scrollToAnchor",
         "setMetrics",
+        "setWrapped",
         "window.xedown",
     ):
         assert symbol in preview_js
@@ -776,3 +777,10 @@ def test_wrap_state_survives_a_body_swap(preview_js):
 def test_code_hint_copy_is_exact(preview_js):
     for text in ("more characters", "more character", "Wrap lines", "Unwrap"):
         assert text in preview_js
+
+
+def test_wrapped_blocks_are_reported_to_the_host(preview_js):
+    # A full page load starts a fresh script; only the host can carry the
+    # reader's wrapped blocks across one.
+    assert 'type: "wrap"' in preview_js
+    assert "setWrapped: setWrapped" in preview_js
