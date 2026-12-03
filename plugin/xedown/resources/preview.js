@@ -186,6 +186,291 @@
     window.setTimeout(function () { setCopyLabel(button, "Copy"); }, COPY_REVERT_MS);
   }
 
+  /* --- long lines in code blocks ------------------------------------------
+
+     A block whose longest line does not fit gets a fade over each cut-off
+     edge and a footer saying how much is hidden, with a "Wrap lines" action.
+     A block that fits is never touched. preview.css draws all of it from the
+     classes set here. */
+
+  var HINT_CLASS = "xedown-code-hint";
+
+  /* Which blocks the reader wrapped, by position among the page's code
+     blocks. A body swap (every debounced edit) rebuilds every block, and
+     this is what puts the reader's choice back on it. A full page load
+     starts a fresh script, and so starts unwrapped. */
+  var wrappedBlocks = {};
+
+  /* A wrapped block's own highlighted markup, restored on unwrap. Keyed by
+     the <code> element and thrown away with it, like `sources`. */
+  var unwrappedHtml = new WeakMap();
+
+  /* One observer for every <pre>, emptied on each decorate(): the blocks it
+     watched were replaced along with the body. */
+  var codeObserver = typeof ResizeObserver === "function"
+    ? new ResizeObserver(function (entries) {
+      for (var i = 0; i < entries.length; i++) {
+        var wrapper = entries[i].target.parentNode;
+        if (wrapper) { refreshCodeBlock(wrapper); }
+      }
+    })
+    : null;
+
+  var measureContext = null;
+
+  /* One column of the code font, in CSS pixels. Measured off-DOM on a
+     canvas, so asking never changes the layout it is asking about. */
+  function columnWidth(code) {
+    try {
+      if (!measureContext) {
+        measureContext = document.createElement("canvas").getContext("2d");
+      }
+      var style = window.getComputedStyle(code);
+      measureContext.font = style.fontStyle + " " + style.fontWeight + " " +
+        style.fontSize + " " + style.fontFamily;
+      var width = measureContext.measureText("0000000000").width / 10;
+      return width > 0 ? width : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function tabSize(element) {
+    var size = parseInt(window.getComputedStyle(element).tabSize, 10);
+    return size > 0 ? size : 8;
+  }
+
+  /* Columns a line occupies, with each tab advancing to its next stop. */
+  function columnsOf(line, tab) {
+    var columns = 0;
+    for (var i = 0; i < line.length; i++) {
+      columns = line.charAt(i) === "\t" ? (Math.floor(columns / tab) + 1) * tab : columns + 1;
+    }
+    return columns;
+  }
+
+  function longestLine(code, tab) {
+    var text = sources.get(code);
+    if (typeof text !== "string") { text = code.textContent || ""; }
+    var lines = text.split("\n");
+    var longest = 0;
+    for (var i = 0; i < lines.length; i++) {
+      longest = Math.max(longest, columnsOf(lines[i], tab));
+    }
+    return longest;
+  }
+
+  function hiddenCharacters(pre, code) {
+    var width = columnWidth(code);
+    if (!width) { return 0; }
+    var style = window.getComputedStyle(pre);
+    var room = pre.clientWidth - parseFloat(style.paddingLeft) -
+      parseFloat(style.paddingRight);
+    var visible = Math.floor(room / width);
+    return Math.max(1, longestLine(code, tabSize(pre)) - visible);
+  }
+
+  function makeHint(wrapper) {
+    var hint = document.createElement("div");
+    hint.className = HINT_CLASS;
+    hint.hidden = true;
+    var text = document.createElement("span");
+    text.className = "xedown-code-hint-text";
+    var separator = document.createElement("span");
+    separator.className = "xedown-code-hint-sep";
+    separator.setAttribute("aria-hidden", "true");
+    separator.textContent = "·";
+    var button = document.createElement("button");
+    button.type = "button";
+    button.className = "xedown-code-wrap";
+    button.addEventListener("click", function () {
+      setBlockWrapped(wrapper, !wrapper.classList.contains("xedown-wrapped"), true);
+    });
+    hint.appendChild(text);
+    hint.appendChild(separator);
+    hint.appendChild(button);
+    wrapper.appendChild(hint);
+    return hint;
+  }
+
+  /* The fades only: called on every scroll, so it reads positions and
+     nothing else. */
+  function updateCodeFades(wrapper) {
+    var pre = wrapper.querySelector("pre");
+    if (!pre) { return; }
+    var limit = pre.scrollWidth - pre.clientWidth;
+    var on = wrapper.classList.contains("xedown-overflowing");
+    var travelled = Math.abs(pre.scrollLeft);
+    toggleClass(wrapper, "xedown-more-left", on && travelled > 1);
+    toggleClass(wrapper, "xedown-more-right", on && travelled < limit - 1);
+  }
+
+  /* Whether the block overflows, and what its footer says. Called when the
+     block is built, resized or re-measured -- never per scroll. */
+  function refreshCodeBlock(wrapper) {
+    var pre = wrapper.querySelector("pre");
+    var code = pre ? pre.querySelector("code") : null;
+    if (!code) { return; }
+    var wrapped = wrapper.classList.contains("xedown-wrapped");
+    var overflowing = !wrapped && pre.scrollWidth - pre.clientWidth > 1;
+    toggleClass(wrapper, "xedown-overflowing", overflowing);
+    wrapper.style.setProperty(
+      "--xedown-code-radius",
+      window.getComputedStyle(pre).borderTopRightRadius || "0px"
+    );
+
+    var hint = wrapper.querySelector("." + HINT_CLASS);
+    if (overflowing || wrapped) {
+      if (!hint) { hint = makeHint(wrapper); }
+      var text = hint.querySelector(".xedown-code-hint-text");
+      var button = hint.querySelector(".xedown-code-wrap");
+      if (wrapped) {
+        text.textContent = "Wrapped";
+        button.textContent = "Unwrap";
+        button.setAttribute("aria-label", "Unwrap long lines");
+      } else {
+        var hidden = hiddenCharacters(pre, code);
+        text.textContent = "↔ " + hidden +
+          (hidden === 1 ? " more character" : " more characters");
+        button.textContent = "Wrap lines";
+        button.setAttribute("aria-label", "Wrap long lines");
+      }
+      button.setAttribute("aria-pressed", wrapped ? "true" : "false");
+      hint.hidden = false;
+    } else if (hint) {
+      hint.hidden = true;
+    }
+    updateCodeFades(wrapper);
+  }
+
+  function refreshCodeBlocks() {
+    var root = content() || document.body;
+    var wrappers = root.querySelectorAll(".xedown-code-block");
+    for (var i = 0; i < wrappers.length; i++) { refreshCodeBlock(wrappers[i]); }
+  }
+
+  /* One block element per source line, so each line can hang its own
+     continuation. Highlighting spans that run across a newline (a multi-line
+     string or comment) are closed at the end of one line and re-opened, as
+     shallow clones, at the start of the next, so every line keeps its
+     colour. Each line keeps its "\n", so textContent and a selection read
+     exactly as before. */
+  function splitLines(code) {
+    var lines = [];
+    var line = null;
+    var open = []; /* [{source, clone}] from outermost to innermost */
+
+    function startLine() {
+      line = document.createElement("span");
+      line.className = "xedown-line";
+      lines.push(line);
+      var parent = line;
+      for (var i = 0; i < open.length; i++) {
+        var clone = open[i].source.cloneNode(false);
+        parent.appendChild(clone);
+        open[i].clone = clone;
+        parent = clone;
+      }
+    }
+
+    function current() {
+      return open.length ? open[open.length - 1].clone : line;
+    }
+
+    function walk(node) {
+      var children = Array.prototype.slice.call(node.childNodes);
+      for (var i = 0; i < children.length; i++) {
+        var child = children[i];
+        if (child.nodeType === 3) {
+          var parts = (child.nodeValue || "").split("\n");
+          for (var p = 0; p < parts.length; p++) {
+            if (p > 0) {
+              current().appendChild(document.createTextNode("\n"));
+              startLine();
+            }
+            if (parts[p]) { current().appendChild(document.createTextNode(parts[p])); }
+          }
+        } else if (child.nodeType === 1) {
+          var shallow = child.cloneNode(false);
+          current().appendChild(shallow);
+          open.push({ source: child, clone: shallow });
+          walk(child);
+          open.pop();
+        }
+      }
+    }
+
+    startLine();
+    walk(code);
+    /* The newline before the closing fence leaves an empty last line. */
+    if (lines.length > 1 && !lines[lines.length - 1].textContent) { lines.pop(); }
+
+    var tab = tabSize(code);
+    while (code.firstChild) { code.removeChild(code.firstChild); }
+    for (var n = 0; n < lines.length; n++) {
+      var leading = /^[ \t]*/.exec(lines[n].textContent)[0];
+      var hang = columnsOf(leading, tab) + 2;
+      /* CSSOM, not a style attribute: the page's CSP refuses the second. */
+      lines[n].style.setProperty("padding-inline-start", hang + "ch");
+      lines[n].style.setProperty("text-indent", "-" + hang + "ch");
+      code.appendChild(lines[n]);
+    }
+  }
+
+  function blockIndex(wrapper) {
+    var root = content() || document.body;
+    return Array.prototype.indexOf.call(
+      root.querySelectorAll(".xedown-code-block"), wrapper
+    );
+  }
+
+  /* `byReader` is a click: it records the choice and keeps any live search
+     marked. A replay from `wrappedBlocks` during decorate() needs neither --
+     the body swap re-runs the search after it. */
+  function setBlockWrapped(wrapper, on, byReader) {
+    var code = wrapper.querySelector("pre > code");
+    if (!code || on === wrapper.classList.contains("xedown-wrapped")) { return; }
+    var search = byReader ? activeSearch : null;
+    /* Marks are elements inside the code; the swap below would copy or drop
+       them, so they come out first and are put back after. */
+    if (search) { clearSearch(); }
+    if (on) {
+      unwrappedHtml.set(code, code.innerHTML);
+      splitLines(code);
+    } else if (unwrappedHtml.has(code)) {
+      code.innerHTML = unwrappedHtml.get(code);
+      unwrappedHtml.delete(code);
+    }
+    toggleClass(wrapper, "xedown-wrapped", on);
+    if (byReader) {
+      var index = blockIndex(wrapper);
+      if (index >= 0) {
+        if (on) { wrappedBlocks[index] = true; } else { delete wrappedBlocks[index]; }
+      }
+    }
+    refreshCodeBlock(wrapper);
+    if (search) { runSearch(search.query, search.caseSensitive, search.token); }
+  }
+
+  function watchCodeBlocks(root) {
+    if (codeObserver) { codeObserver.disconnect(); }
+    var wrappers = root.querySelectorAll(".xedown-code-block");
+    for (var i = 0; i < wrappers.length; i++) {
+      var wrapper = wrappers[i];
+      var pre = wrapper.querySelector("pre");
+      if (!pre) { continue; }
+      if (!pre.xedownWatched) {
+        pre.xedownWatched = true;
+        pre.addEventListener("scroll", (function (w) {
+          return function () { updateCodeFades(w); };
+        })(wrapper));
+      }
+      if (codeObserver) { codeObserver.observe(pre); }
+      if (wrappedBlocks[i]) { setBlockWrapped(wrapper, true, false); }
+      refreshCodeBlock(wrapper);
+    }
+  }
+
   /* A remote image can legitimately reach the DOM now: the renderer emits one
      whenever the document is permitted to fetch, marked with the
      `xedown-remote` class -- never inferred from the src string, which would
@@ -390,7 +675,8 @@
       {
         acceptNode: function (node) {
           if (node.nodeType === 1 && node.className &&
-              String(node.className).indexOf("xedown-copy") !== -1) {
+              (String(node.className).indexOf("xedown-copy") !== -1 ||
+               String(node.className).indexOf(HINT_CLASS) !== -1)) {
             return NodeFilter.FILTER_REJECT;
           }
           return NodeFilter.FILTER_ACCEPT;
@@ -551,6 +837,7 @@
     highlight(root);
     wrapCodeBlocks(root);
     applyCodeCopy(root);
+    watchCodeBlocks(root);
     watchImages(root);
     wrapWideTables(root);
   }
@@ -586,6 +873,9 @@
     if (isFinite(size) && size > 0) {
       root.setProperty("--xedown-text-size", size + "px");
     }
+    /* A bigger font can make a block that fitted overflow, without <pre>
+       itself changing size -- which is all the ResizeObserver can see. */
+    refreshCodeBlocks();
   }
 
   /* The direction rides along with every body swap rather than having an
@@ -624,6 +914,10 @@
     });
     return true;
   }
+
+  /* A zoom changes the viewport in CSS pixels, which can tip a block either
+     way; so can any resize the per-block observer would not see. */
+  window.addEventListener("resize", refreshCodeBlocks);
 
   var reportPending = false;
   window.addEventListener("scroll", function () {

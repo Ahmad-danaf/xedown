@@ -87,6 +87,25 @@ ADDITIONS = {
     ".xedown-code-block:hover > .xedown-copy",
     ".xedown-copy:focus-visible",
     "@media (hover: none) .xedown-copy",
+    # Long lines in code blocks. Every one of these matches only a class or
+    # element preview.js adds once a block overflows or the reader wraps it;
+    # v0.1 produced neither, and a block that fits still gets none of them.
+    ".xedown-code-block::before",
+    ".xedown-code-block::after",
+    ".xedown-code-block.xedown-more-left::before",
+    ".xedown-code-block.xedown-more-right::after",
+    "@media (prefers-reduced-motion: reduce) .xedown-code-block::before",
+    "@media (prefers-reduced-motion: reduce) .xedown-code-block::after",
+    ".xedown-overflowing > pre",
+    ".xedown-wrapped > pre",
+    ".xedown-code-hint",
+    ".xedown-code-hint[hidden]",
+    ".xedown-code-hint-sep",
+    ".xedown-code-wrap",
+    ".xedown-code-wrap:hover",
+    ".xedown-code-wrap:focus-visible",
+    ".xedown-wrapped pre code",
+    ".xedown-line",
     # v0.1 emitted no `dir` attribute anywhere, so a rule scoped to
     # .xedown-document[dir="rtl"] cannot match anything a v0.1 page produced.
     '.xedown-document[dir="rtl"] .footnote a[href^="#fnref"]',
@@ -179,6 +198,11 @@ DELIBERATE_SELECTORS = {
 # Properties v0.2 adds to a selector v0.1 already declared. Same doctrine as
 # DELIBERATE_SELECTORS, at declaration rather than selector granularity.
 DELIBERATE_DECLARATIONS = {
+    ("pre code.hljs", "overflow-x"): (
+        "the vendored highlight theme gave a highlighted <code> its own "
+        "scrollbar, so highlighted and plain blocks scrolled on different "
+        "elements; <pre> is now the one scroller, which the long-line cue reads"
+    ),
     ('li.task-list-item > input[type="checkbox"]', "position"): (
         "brief 5: the tick is positioned against the box"
     ),

@@ -246,6 +246,107 @@ pre code { padding: 0; background: none; white-space: pre; }
 pre code.hljs {
   padding: 0;
   background: none;
+  /* The theme also gives a highlighted <code> its own horizontal
+     scrollbar, so a highlighted block scrolled on <code> while a plain one
+     scrolled on <pre>. <pre> is the one scroller for every block: it is
+     what the overflow cue below reads and listens to. */
+  overflow-x: visible;
+}
+
+/* --- Long lines ------------------------------------------------------------
+
+   A block whose longest line does not fit says so, rather than clipping it
+   invisibly behind a scrollbar GTK only shows on hover. preview.js sets the
+   classes: `xedown-overflowing` while a line is cut off, `xedown-more-left`
+   and `xedown-more-right` from the live scroll position, `xedown-wrapped`
+   once the reader wraps the block. A block that fits gets none of them and
+   looks exactly as it always has.
+
+   The fades sit over <pre>'s inner edge, physical left and right because
+   <pre> is always left-to-right. `--xedown-code-radius` is the theme's own
+   corner radius, read off <pre> by the script, so the fade's corners follow
+   the border's curve in every theme. */
+.xedown-code-block::before,
+.xedown-code-block::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: 1px;
+  width: 4em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.xedown-code-block::before {
+  left: 1px;
+  border-radius: max(0px, calc(var(--xedown-code-radius, 0px) - 1px)) 0 0
+    max(0px, calc(var(--xedown-code-radius, 0px) - 1px));
+  background: linear-gradient(to left, transparent, var(--xedown-code-bg) 85%);
+}
+.xedown-code-block::after {
+  right: 1px;
+  border-radius: 0 max(0px, calc(var(--xedown-code-radius, 0px) - 1px))
+    max(0px, calc(var(--xedown-code-radius, 0px) - 1px)) 0;
+  background: linear-gradient(to right, transparent, var(--xedown-code-bg) 85%);
+}
+.xedown-code-block.xedown-more-left::before,
+.xedown-code-block.xedown-more-right::after { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .xedown-code-block::before,
+  .xedown-code-block::after { transition: none; }
+}
+
+/* Room for the footer, only while there is one, so code never sits under
+   it. */
+.xedown-overflowing > pre,
+.xedown-wrapped > pre { padding-bottom: 2.6em; }
+
+/* Out of flow, like the copy button, and outside <pre> so it does not
+   scroll away with a long line. On the document's inline-end side, the
+   same side as Copy. */
+.xedown-code-hint {
+  position: absolute;
+  bottom: .45em;
+  inset-inline-end: .6em;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  font-size: .78em;
+  color: var(--xedown-muted);
+  /* Never part of a selection or a copy: it is xedown's, not the author's. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.xedown-code-hint[hidden] { display: none; }
+.xedown-code-hint-sep { opacity: .6; }
+
+.xedown-code-wrap {
+  font: inherit;
+  font-weight: 600;
+  color: var(--xedown-link);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: .1em .35em;
+  cursor: pointer;
+}
+.xedown-code-wrap:hover { background: var(--xedown-border); }
+.xedown-code-wrap:focus-visible {
+  outline: 2px solid var(--xedown-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Wrapped: one block per source line, so a continuation can hang under its
+   own line. The indent itself is per line (its own leading whitespace plus
+   two columns), written by the script through the CSSOM. Each line still
+   ends in its "\n", so selection and textContent are unchanged; a newline
+   at the very end of a block adds no line box. */
+.xedown-wrapped pre code { white-space: pre-wrap; }
+.xedown-line {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 /* The copy button lives beside <pre>, not inside it, and out of flow: the

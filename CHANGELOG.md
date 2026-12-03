@@ -16,6 +16,18 @@ All notable user-facing changes are documented here. The format follows
   between sessions. The mode bar shows the level whenever it is not 100%, and
   clicking it resets the zoom. It is also a **Zoom** preference
   (`preview_zoom`).
+- Code blocks with long lines are readable. A block whose line runs past the
+  edge now fades out at the cut and says how much is hidden
+  (`↔ 141 more characters`), instead of clipping it behind a scrollbar that
+  only appears on hover. **Wrap lines** wraps that block, with each
+  continuation indented under its own line, and **Unwrap** puts it back. A
+  wrapped block stays wrapped while you edit, and Copy and Find are
+  unaffected. Blocks that fit look exactly as before.
+
+### Fixed
+
+- A syntax-highlighted code block scrolled on its inner element while a plain
+  one scrolled on the block itself. Both now scroll the same way.
 
 ### Changed
 
