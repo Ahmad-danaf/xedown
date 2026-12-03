@@ -78,7 +78,8 @@ between supported, expected, and unverified configurations.
 ## Highlights
 
 - Renders headings, emphasis, lists, task lists, tables, blockquotes,
-  footnotes, attribute lists, links, local images, inline code, and fenced code.
+  GitHub alerts (`> [!NOTE]` and the rest), footnotes, attribute lists, links,
+  local images, inline code, and fenced code.
 - Bundles syntax highlighting for 31 common languages; unknown fences remain
   readable as styled plain code.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and

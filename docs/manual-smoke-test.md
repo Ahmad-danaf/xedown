@@ -268,6 +268,8 @@ explained inline below.
 | 164 | Side by side, save with <kbd>Ctrl</kbd>+<kbd>S</kbd>, then revert from *File → Revert* | Both panes stay; after the revert the preview shows the reverted text |
 | 165 | From side by side press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>1</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd>, then <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> | Preview alone at the same place; side by side again; then the source alone, where it was |
 | 166 | Side by side, move the tab to a new window (*Documents → Move to New Window*), then close xed | The tab arrives still side by side with both panes intact; xed closes normally |
+| 167 | Open `tests/fixtures/showcase.md` and look at *Alerts*, in each of the four themes, light and dark | Five callouts, each with a coloured bar, an icon and a title (Note, Tip, Important, Warning, Caution) in its own colour, and no `[!NOTE]` text anywhere; the *Blockquote* section above them is still a plain grey quote |
+| 168 | Print the showcase to PDF, and export it as HTML and open that in a browser | The five callouts keep their colours, icons and titles in both |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

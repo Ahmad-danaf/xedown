@@ -27,6 +27,12 @@ REQUIRED_COLOUR_TOKENS = (
     # reason, but still required of every theme -- a theme without it would
     # silently lose the cue.
     "--xedown-shadow",
+    # Each GitHub alert kind's colour: its bar, its title and its icon.
+    "--xedown-alert-note",
+    "--xedown-alert-tip",
+    "--xedown-alert-important",
+    "--xedown-alert-warning",
+    "--xedown-alert-caution",
 )
 
 REQUIRED_SCALE_TOKENS = ("--xedown-measure-scale", "--xedown-text-scale")

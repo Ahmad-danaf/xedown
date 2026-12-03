@@ -36,8 +36,8 @@
   /* Tints that carry meaning -- code, quotations, table headers -- are kept
      rather than dropped to save ink: without them a code block is just a
      paragraph in another font. */
-  pre, code, kbd, th, blockquote, .xedown-image-error, .xedown-image-alt,
-  li.task-list-item > input[type="checkbox"] {
+  pre, code, kbd, th, blockquote, .markdown-alert, .xedown-image-error,
+  .xedown-image-alt, li.task-list-item > input[type="checkbox"] {
     -webkit-print-color-adjust: exact;
     print-color-adjust: exact;
   }
@@ -118,8 +118,8 @@
     orphans: 3;
     widows: 3;
   }
-  pre, blockquote, img, tr, figure, .xedown-image-error, .xedown-image-alt,
-  li.task-list-item {
+  pre, blockquote, .markdown-alert, img, tr, figure, .xedown-image-error,
+  .xedown-image-alt, li.task-list-item {
     break-inside: avoid;
     page-break-inside: avoid;
   }

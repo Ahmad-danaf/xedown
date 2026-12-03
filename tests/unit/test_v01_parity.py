@@ -177,6 +177,18 @@ DELIBERATE_REMOVALS = {
 # this guard exists to prevent is a preview moving *silently*, not a preview
 # moving at all.
 DELIBERATE_SELECTORS = {
+    ".markdown-alert": (
+        "GitHub alerts (> [!NOTE] and its siblings) are a callout with a "
+        "bar in the kind's colour; v0.1 showed the marker as quote text"
+    ),
+    ".markdown-alert > :last-child": "an alert's last block ends flush",
+    ".markdown-alert-title": "an alert's title names its kind, in its colour",
+    ".markdown-alert-title::before": "the icon before an alert's title",
+    ".markdown-alert-note": "the note alert's colour and icon",
+    ".markdown-alert-tip": "the tip alert's colour and icon",
+    ".markdown-alert-important": "the important alert's colour and icon",
+    ".markdown-alert-warning": "the warning alert's colour and icon",
+    ".markdown-alert-caution": "the caution alert's colour and icon",
     ".xedown-copy-room > pre": (
         "the copy button covered the first line of a block whose code "
         "reached under it; such a block is given room above its code"

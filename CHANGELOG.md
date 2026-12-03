@@ -8,6 +8,13 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- GitHub alerts. A quote that starts with `[!NOTE]`, `[!TIP]`,
+  `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own line is drawn as a
+  callout, the way GitHub draws it: a bar in the kind's colour, an icon and a
+  title naming the kind, in every theme, light and dark, and in print and
+  HTML export. Until now the marker was printed as text at the top of a
+  plain quote.
+
 - Side by side. **Split** on the mode bar, *View → Side by Side* or
   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> shows the Markdown source and
   the preview next to each other. The preview updates as you type, and the
@@ -71,6 +78,9 @@ All notable user-facing changes are documented here. The format follows
 
 ### Fixed
 
+- Two quotes separated by a blank line were drawn as one quotation. A blank
+  line now ends a quote, as on GitHub; an empty `>` line still keeps one
+  quotation together.
 - A syntax-highlighted code block scrolled on its inner element while a plain
   one scrolled on the block itself. Both now scroll the same way.
 - A table cell holding a long unbroken token (a `data:` URI, a path, a URL)

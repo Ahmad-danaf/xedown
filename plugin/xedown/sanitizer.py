@@ -121,7 +121,7 @@ ALLOWED_ATTRIBUTES = {
     "th": frozenset({"align", "colspan", "rowspan"}),
     "sup": frozenset({"class"}),
     "details": frozenset({"open"}),
-    "p": frozenset({"align"}),
+    "p": frozenset({"align", "class"}),
     "h1": frozenset({"align"}),
     "h2": frozenset({"align"}),
     "h3": frozenset({"align"}),
@@ -136,6 +136,23 @@ ALLOWED_URI_SCHEMES = frozenset({"http", "https", "mailto", "file"})
 # Only these class values survive; anything else is dropped so content cannot
 # reach into the plugin's own styling.
 _ALLOWED_CLASS_PREFIXES = ("language-", "hljs", "task-list", "footnote", "headerlink")
+
+# Whole class names admitted by exact match, never by prefix: GitHub's alert
+# markup (see `mdext.ALERT_KINDS`), so `markdown-alert-anything` stays out.
+# Written out rather than built from mdext's table, so a new kind there is a
+# deliberate change here too. Inert: each only selects one of the
+# stylesheet's own colours.
+_ALLOWED_CLASSES = frozenset(
+    {
+        "markdown-alert",
+        "markdown-alert-title",
+        "markdown-alert-note",
+        "markdown-alert-tip",
+        "markdown-alert-important",
+        "markdown-alert-warning",
+        "markdown-alert-caution",
+    }
+)
 
 # Raster types only. "svg+xml" is excluded because SVG is itself a
 # scriptable document format, so allowing it here would undermine the
@@ -184,7 +201,8 @@ def _filter_class(value):
     kept = [
         cls
         for cls in (value or "").split()
-        if any(cls.startswith(prefix) for prefix in _ALLOWED_CLASS_PREFIXES)
+        if cls in _ALLOWED_CLASSES
+        or any(cls.startswith(prefix) for prefix in _ALLOWED_CLASS_PREFIXES)
     ]
     return " ".join(kept)
 

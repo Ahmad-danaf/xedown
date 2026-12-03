@@ -523,6 +523,18 @@ def test_document_content_cannot_claim_one_of_xedowns_own_classes():
         assert f">{letter}</span>" in result
 
 
+def test_a_paragraph_class_cannot_claim_one_of_xedowns_own_classes():
+    """`p` admits `class` for the alert title; the same filter still holds."""
+    result = render(
+        '<p class="xedown-copy-room markdown-alert-title">a</p>'
+        "\n\n> [!NOTE]\n> [x](javascript:alert(1))"
+    )
+    assert_inert(result)
+    assert "xedown-" not in result
+    assert '<p class="markdown-alert-title">a</p>' in result
+    assert "javascript" not in result
+
+
 def test_a_documents_own_img_never_carries_a_class(docdir):
     """Including the one the sanitizer puts on a fetched remote image.
 

@@ -589,6 +589,63 @@ dl { margin: 1em 0; }
 dt { font-weight: 600; margin-top: .8em; }
 dd { margin: .2em 0 0; padding-inline-start: 1.5em; }
 
+/* --- GitHub alerts --------------------------------------------------------
+
+   `> [!NOTE]` and its four siblings, which mdext turns into GitHub's own
+   markup: a bar in the kind's colour and a title naming the kind. The title
+   word and the colour carry the meaning; the icon only repeats it.
+
+   The icons are the stylesheet's own drawings, painted through a mask in the
+   title's colour, so they follow the theme and the appearance and need no
+   font to have the glyph. A `data:` image in xedown's stylesheet, never in
+   document content: the sanitizer still refuses SVG from a document. Each
+   kind's colour is a palette token every theme declares, so the contrast
+   gate checks it and HTML export's dark mode carries it. */
+.markdown-alert {
+  margin: 0 0 1.1em;
+  padding: .5em 1em;
+  border-inline-start: .25em solid var(--xedown-alert);
+}
+.markdown-alert > :last-child { margin-bottom: 0; }
+.markdown-alert-title {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  margin: 0 0 .4em;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--xedown-alert);
+}
+.markdown-alert-title::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask: var(--xedown-alert-icon) center / contain no-repeat;
+  mask: var(--xedown-alert-icon) center / contain no-repeat;
+}
+.markdown-alert-note {
+  --xedown-alert: var(--xedown-alert-note);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.75' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='7' width='1.5' height='4.5' rx='.75'/%3E%3Ccircle cx='8' cy='4.9' r='1'/%3E%3C/svg%3E");
+}
+.markdown-alert-tip {
+  --xedown-alert: var(--xedown-alert-tip);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5a4.5 4.5 0 0 0-2.6 8.2c.4.3.6.7.6 1.1V12h4v-1.2c0-.4.2-.8.6-1.1A4.5 4.5 0 0 0 8 1.5z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='6' y='13.25' width='4' height='1.5' rx='.75'/%3E%3C/svg%3E");
+}
+.markdown-alert-important {
+  --xedown-alert: var(--xedown-alert-important);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 2.5h11v8.5h-6l-3 2.75V11h-2z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='4.25' width='1.5' height='3.5' rx='.75'/%3E%3Ccircle cx='8' cy='9.3' r='.85'/%3E%3C/svg%3E");
+}
+.markdown-alert-warning {
+  --xedown-alert: var(--xedown-alert-warning);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.75l6.75 12H1.25z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='6' width='1.5' height='4' rx='.75'/%3E%3Ccircle cx='8' cy='11.6' r='.85'/%3E%3C/svg%3E");
+}
+.markdown-alert-caution {
+  --xedown-alert: var(--xedown-alert-caution);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.3 1.75h5.4l3.55 3.55v5.4l-3.55 3.55H5.3L1.75 10.7V5.3z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='4.5' width='1.5' height='4.25' rx='.75'/%3E%3Ccircle cx='8' cy='10.9' r='.85'/%3E%3C/svg%3E");
+}
+
 /* A table caption is a label for the table, not a row in it. */
 caption {
   caption-side: top;

@@ -43,6 +43,11 @@
   --xedown-match-current-fg: #23201c;
   --xedown-measure-scale: .8;
   --xedown-text-scale: 1.06;
+  --xedown-alert-note: #0969da;
+  --xedown-alert-tip: #1a7f37;
+  --xedown-alert-important: #8250df;
+  --xedown-alert-warning: #9a6700;
+  --xedown-alert-caution: #d1242f;
 }
 
 body.dark {
@@ -77,6 +82,11 @@ body.dark {
   --xedown-match-fg: #e6e0d6;
   --xedown-match-current-bg: #7f3a12;
   --xedown-match-current-fg: #f2e2d4;
+  --xedown-alert-note: #4493f8;
+  --xedown-alert-tip: #3fb950;
+  --xedown-alert-important: #ab7df8;
+  --xedown-alert-warning: #d29922;
+  --xedown-alert-caution: #f85149;
 }
 
 body {

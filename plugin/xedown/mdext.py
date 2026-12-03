@@ -1,4 +1,5 @@
-"""xedown's own Markdown extensions: task lists, strikethrough, lists that
+"""xedown's own Markdown extensions: task lists, strikethrough, GitHub alerts,
+lists that
 interrupt a paragraph, and a handful of CommonMark-conformance overrides
 (heading hashes need a following space; ordered-list markers may end in
 `)` as well as `.`; fenced code accepts an indented fence and a real info
@@ -25,6 +26,26 @@ SOURCE_LINE_ATTRIBUTE = "data-source-line"
 _TASK_MARKER = re.compile(r"^\[([ xX])\]\s+")
 
 _STRIKETHROUGH_PATTERN = r"(~{2})(.+?)~{2}"
+
+# GitHub's five alert kinds, in GitHub's order: (class suffix, title). The
+# only source of an alert's class and title -- neither is ever read from the
+# document, which only selects a row.
+ALERT_KINDS = (
+    ("note", "Note"),
+    ("tip", "Tip"),
+    ("important", "Important"),
+    ("warning", "Warning"),
+    ("caution", "Caution"),
+)
+_ALERT_TITLES = dict(ALERT_KINDS)
+
+# The marker is the whole first line of the quote: `[!NOTE] text` is an
+# ordinary quote on GitHub too. Trailing spaces and tabs are allowed (two of
+# them are also a hard break, which goes with the line).
+_ALERT_MARKER = re.compile(
+    r"\A\[!(" + "|".join(kind for kind, _ in ALERT_KINDS) + r")\][ \t]*(?:\n|\Z)",
+    re.IGNORECASE,
+)
 
 # Mirrors `markdown.extensions.toc.IDCOUNT_RE` exactly. Duplicated rather
 # than imported because this helper is pure -- it must be importable and
@@ -507,6 +528,7 @@ def make_extensions(markdown_module, source_lines=True):
         markdown_module.inlinepatterns.SubstituteTagInlineProcessor
     )
     HashHeaderProcessor = markdown_module.blockprocessors.HashHeaderProcessor
+    BlockQuoteProcessor = markdown_module.blockprocessors.BlockQuoteProcessor
     code_escape = markdown_module.util.code_escape
     escape_attrib_html = markdown_module.serializers._escape_attrib_html
     # Not yet an attribute of the `extensions` package: `make_extensions`
@@ -704,6 +726,50 @@ def make_extensions(markdown_module, source_lines=True):
                 names.append(name)
             element.set("class", " ".join(names))
 
+    class AlertTreeprocessor(Treeprocessor):
+        """`> [!NOTE]` and its siblings become GitHub's callout markup.
+
+        Runs above `inline` (20), so the first paragraph's text is still the
+        raw source and an escaped `\\[!NOTE]` still reads as escaped. Only a
+        quote that is a direct child of the document converts: GitHub says
+        alerts "cannot be nested within other elements". The quote element
+        is changed in place rather than replaced, so its `data-source-line`
+        stays on it.
+        """
+
+        def run(self, root):
+            for element in root:
+                if element.tag == "blockquote":
+                    self._convert(element)
+
+        @staticmethod
+        def _convert(quote):
+            first = quote[0] if len(quote) else None
+            if first is None or first.tag != "p" or not first.text:
+                return
+            match = _ALERT_MARKER.match(first.text)
+            if match is None:
+                return
+            remainder = first.text[match.end() :]
+            body_left = remainder.strip() or len(first) or len(quote) > 1
+            if not body_left:
+                return
+            kind = match.group(1).lower()
+            if remainder.strip() or len(first):
+                first.text = remainder
+            else:
+                quote.remove(first)
+            quote.tag = "div"
+            quote.set("class", f"markdown-alert markdown-alert-{kind}")
+            title = Element("p")
+            title.set("class", "markdown-alert-title")
+            title.text = _ALERT_TITLES[kind]
+            quote.insert(0, title)
+
+    class AlertExtension(Extension):
+        def extendMarkdown(self, md):
+            md.treeprocessors.register(AlertTreeprocessor(md), "xedown_alerts", 30)
+
     class TaskListExtension(Extension):
         def extendMarkdown(self, md):
             md.treeprocessors.register(TaskListTreeprocessor(md), "xedown_tasklist", 25)
@@ -744,6 +810,28 @@ def make_extensions(markdown_module, source_lines=True):
             # place and it sits exactly where `hashheader` sat.
             md.parser.blockprocessors.register(
                 SpacedHashHeaderProcessor(md.parser), "hashheader", 70
+            )
+
+    class SeparateBlockQuoteProcessor(BlockQuoteProcessor):
+        """A blank line ends a quote, as in CommonMark.
+
+        The vendored processor continues a quote that is the previous
+        sibling, so `> one` and `> two` with a blank line between drew one
+        quotation. That is also how GitHub writes consecutive alerts, so only
+        the first of them converted. Its `run` asks `lastChild` for exactly
+        that sibling and nothing else; answering "none" makes every quote
+        block start its own quotation, without copying `run` here. A quote's
+        own empty `>` lines are not blank, so they still hold it together.
+        """
+
+        def lastChild(self, parent):
+            return None
+
+    class BlockQuoteOverrideExtension(Extension):
+        def extendMarkdown(self, md):
+            # Same name and priority: swapped in place, as for `hashheader`.
+            md.parser.blockprocessors.register(
+                SeparateBlockQuoteProcessor(md.parser), "quote", 20
             )
 
     class ParenOListProcessor(SaneOListProcessor):
@@ -994,9 +1082,11 @@ def make_extensions(markdown_module, source_lines=True):
 
     extensions = [
         TaskListExtension(),
+        AlertExtension(),
         StrikethroughExtension(),
         BackslashBreakExtension(),
         HashHeaderOverrideExtension(),
+        BlockQuoteOverrideExtension(),
         ParenOListExtension(),
         FencedCodeOverrideExtension(),
         ListIndentationExtension(),

@@ -1,7 +1,8 @@
 # Markdown compatibility
 
 xedown renders selected GitHub-flavored Markdown — tables, task lists,
-strikethrough, fenced code, footnotes, and lists that interrupt a paragraph —
+strikethrough, fenced code, footnotes, alerts, and lists that interrupt a
+paragraph —
 not all of GFM. This file lists every difference from GitHub's own rendering
 that is known, says why each one is the way it is, and tells you what to write
 instead where anything can be done about it.
@@ -64,12 +65,28 @@ one element xedown does not render at all (below) and one where the attribute
 would do nothing.
 
 On the parser side, over the same 35 documents, divergences from cmark-gfm
-fell from **3195 to 619**. The number of documents carrying at least one fell
+fell from **3195 to 620** (alerts, below, are counted among them). The number of documents carrying at least one fell
 only from 35 to 33, and that is the honest shape of it: almost every README
 has a badge image, and a blocked remote image is a deliberate difference that
 will never go away.
 
 ## Differences by design
+
+### Alerts are measured against GitHub's documentation, not cmark-gfm
+
+**What you see:** `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and
+`[!CAUTION]` render as callouts: a bar in the kind's colour, an icon and a
+title naming the kind, as on GitHub. The marker is matched without regard to
+case and must be the whole first line of the quote. Anything else — an
+unknown kind, text after the marker on its line, a marker with nothing under
+it — stays an ordinary quotation.
+
+**Why it shows up as a difference:** cmark-gfm does not implement alerts;
+GitHub adds them after it parses. So the audit reports alerts as
+divergences — the corpus has three, all in one document — even though xedown
+draws what GitHub draws. The rules followed are the ones GitHub documents,
+including that alerts "cannot be nested within other elements": an alert
+inside a list item or another quote stays a quotation, on GitHub and here.
 
 ### A bare URL or email address is not turned into a link
 
@@ -197,27 +214,6 @@ content parses correctly.
 
 **What to do about it:** add `markdown="1"` to the opening tag. Nothing on
 GitHub is harmed by it; the attribute never reaches the rendered page.
-
-### Two blockquotes separated by a blank line merge into one
-
-**What you see:**
-
-```markdown
-> one
-
-> two
-```
-
-GitHub draws two quotations. xedown draws one, containing two paragraphs.
-
-**Why:** the vendored blockquote processor reuses a preceding `blockquote`
-sibling rather than starting a new one. It has nothing to do with list
-indentation, though it was found while measuring that.
-
-**What it costs:** the boundary between two quotations, twice in the corpus.
-Both quotations are present and readable; what is lost is that they were
-separate. Separate them with something that is not a blank line — a paragraph,
-a rule — if the distinction matters.
 
 ### A nested list inside a blockquote is flattened
 

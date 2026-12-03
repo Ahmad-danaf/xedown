@@ -160,8 +160,18 @@ def test_stylesheet_protects_code_with_explicit_ltr_isolation(preview_css):
         ), f"{selector} must declare unicode-bidi: isolate"
 
 
+# An inline SVG icon has to name its namespace, and the SVG namespace is
+# spelled as an http URL. It is an identifier, never fetched; exactly this
+# declaration is set aside before the scan, so any other URL still fails.
+SVG_NAMESPACE_DECLARATION = "xmlns='http://www.w3.org/2000/svg'"
+
+
+def _without_svg_namespace(text):
+    return text.replace(SVG_NAMESPACE_DECLARATION, "")
+
+
 def test_resources_reference_nothing_remote(preview_css, preview_js):
-    for text in (preview_css, preview_js):
+    for text in (_without_svg_namespace(preview_css), preview_js):
         assert "http://" not in text
         assert "https://" not in text
         assert "//cdn" not in text
@@ -221,7 +231,7 @@ def test_our_stylesheets_reference_nothing_remote(name):
     # The vendored highlight stylesheets are deliberately excluded: they are
     # the vendoring script's output and carry a project URL in their licence
     # header, exactly as the highlight bundle does.
-    css = vendoring.read_resource(name)
+    css = _without_svg_namespace(vendoring.read_resource(name))
     assert "http://" not in css
     assert "https://" not in css
     assert "@import" not in css

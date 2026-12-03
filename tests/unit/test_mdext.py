@@ -1069,3 +1069,37 @@ def test_every_fixture_renders_identically_without_the_indentation_pass(convert)
         assert convert(text) == _convert_without_list_indentation(
             markdown_module, text
         ), name
+
+
+def test_a_blank_line_between_quotes_makes_two_quotations(convert):
+    assert convert("> one\n\n> two") == (
+        "<blockquote>\n<p>one</p>\n</blockquote>\n"
+        "<blockquote>\n<p>two</p>\n</blockquote>"
+    )
+
+
+def test_an_empty_quote_line_keeps_one_quotation(convert):
+    assert convert("> one\n>\n> two") == (
+        "<blockquote>\n<p>one</p>\n<p>two</p>\n</blockquote>"
+    )
+
+
+def test_a_lazy_continuation_line_stays_in_the_quote(convert):
+    assert convert("> one\ntwo") == "<blockquote>\n<p>one\ntwo</p>\n</blockquote>"
+
+
+def test_the_quote_override_is_the_only_quote_processor():
+    # Registered under the vendored name and priority, so it replaces the
+    # vendored processor rather than running beside it.
+    markdown_module = vendoring.import_markdown()
+    md = markdown_module.Markdown(
+        extensions=list(vendoring.MARKDOWN_EXTENSIONS)
+        + make_extensions(markdown_module, source_lines=False)
+    )
+    processor = md.parser.blockprocessors["quote"]
+    assert type(processor).__name__ == "SeparateBlockQuoteProcessor"
+    assert md.parser.blockprocessors.get_index_for_name("quote") == next(
+        i
+        for i, p in enumerate(md.parser.blockprocessors)
+        if type(p).__name__ == "SeparateBlockQuoteProcessor"
+    )
