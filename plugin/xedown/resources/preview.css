@@ -116,6 +116,10 @@ a { unicode-bidi: plaintext; }
 }
 .xedown-document > :first-child { margin-top: 0; }
 
+/* A heading jumped to -- from the outline or an in-page link -- lands a
+   little below the top edge rather than flush against it. */
+h1, h2, h3, h4, h5, h6 { scroll-margin-top: 1.25rem; }
+
 /* Selected text is xedown's to colour: WebKit's default highlight is tuned
    for a browser's own chrome, not for a theme that may be sepia or dark. */
 ::selection {

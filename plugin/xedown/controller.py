@@ -20,6 +20,7 @@ from . import (
     images,
     imagescheme,
     modestore,
+    outline,
     perflimits,
     remoteimages,
     renderer,
@@ -34,6 +35,7 @@ from .document_state import DocumentState, Mode, is_markdown_path, mode_from_set
 from .filewatch import FileWatch
 from .links import LinkAction, classify_link
 from .modebar import ModeBar
+from .outlinepopover import OutlinePopover
 from .preview import PreviewView
 from .search import SearchSession
 from .searchbar import SearchBar
@@ -124,6 +126,12 @@ class TabController:
         # one of each per tab, and the bar under the mode bar that reports
         # them. The bar is this controller's own rather than xed's tab slot,
         # so it can never replace a "changed on disk" warning.
+        # The outline popover, built on first use, and the headings it is
+        # showing -- with the text they were read from, so reopening it over
+        # an unchanged document does not render the document again.
+        self._outline_popover = None
+        self._outline_headings = []
+        self._outline_text = None
         self._paper_page = None
         self._print_job = None
         self._export_notice = None
@@ -225,6 +233,11 @@ class TabController:
 
         self._dismiss_info_bar()
         self._end_export()
+        if self._outline_popover is not None:
+            self._outline_popover.destroy()
+            self._outline_popover = None
+        self._outline_headings = []
+        self._outline_text = None
         if self._export_notice is not None:
             self._export_notice.destroy_notice()
             self._export_notice = None
@@ -378,6 +391,7 @@ class TabController:
             self.modebar, "build-preview-requested", self._on_build_preview_requested
         )
         self._connect(self.modebar, "zoom-reset-requested", self._on_zoom_reset)
+        self._connect(self.modebar, "outline-requested", self._on_outline_requested)
 
         # Before the WebView exists: the handler lives on the default web
         # context, and a page can ask for a `xedown-image:` URL the moment it
@@ -1144,6 +1158,53 @@ class TabController:
         """The document's own encoding name, or None if xed has not set one."""
         encoding = self.document.get_encoding()
         return encoding.get_charset() if encoding is not None else None
+
+    # --- the outline -----------------------------------------------------------
+
+    def _on_outline_requested(self, _modebar):
+        self.show_outline()
+
+    def show_outline(self):
+        """Pop up the document's headings under the mode bar.
+
+        Works in either mode. The headings come from a render of the text
+        the reader is working on -- without a base directory, since only
+        the headings are wanted and images need not be looked at -- and are
+        kept until that text changes.
+        """
+        if not self._built or not self.is_markdown or self.modebar is None:
+            return
+        text = self._render_text()
+        if text != self._outline_text:
+            self._outline_headings = outline.from_html(renderer.render_fragment(text))
+            self._outline_text = text
+        if self._outline_popover is None:
+            self._outline_popover = OutlinePopover(self.modebar.outline_button)
+            self._connect(
+                self._outline_popover, "heading-activated", self._on_heading_activated
+            )
+        current = outline.current_index(self._outline_headings, self._current_place())
+        self._outline_popover.show_headings(self._outline_headings, current)
+
+    def _on_heading_activated(self, _popover, index):
+        if not 0 <= index < len(self._outline_headings):
+            return
+        heading = self._outline_headings[index]
+        if self.state.mode is Mode.PREVIEW and self.preview is not None:
+            if heading.anchor:
+                self.preview.scroll_to_anchor(heading.anchor)
+            else:
+                self.preview.scroll_to_line(
+                    heading.line, self.document.get_line_count(), 0.0
+                )
+            self.preview.widget.grab_focus()
+            return
+        # Navigation, as Go to Line is: the cursor moves to the heading and
+        # the view brings it near the top. Nothing is written.
+        line = min(heading.line, max(0, self.document.get_line_count() - 1))
+        self.document.place_cursor(self.document.get_iter_at_line(line))
+        self.view.scroll_to_mark(self.document.get_insert(), 0.0, True, 0.0, 0.1)
+        self.view.grab_focus()
 
     # --- printing and exporting ----------------------------------------------
 

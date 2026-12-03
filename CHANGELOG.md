@@ -8,6 +8,14 @@ All notable user-facing changes are documented here. The format follows
 
 ### Added
 
+- An outline. **Outline** on the mode bar, *View → Outline…* or
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> lists the document's
+  headings, indented by structure, with the section you are reading already
+  selected. Type to filter (case and accents are ignored), use the arrow
+  keys, and press <kbd>Enter</kbd> or click to jump: in Preview the page
+  scrolls to the heading; in Markdown mode the cursor moves to the heading's
+  line. Headings inside quotations and list items are part of those blocks
+  and are not listed.
 - Print and export. *File → Print Rendered Markdown…* prints the document as
   the preview renders it (<kbd>Ctrl</kbd>+<kbd>P</kbd> does the same while the
   preview is showing; in Markdown mode it stays xed's own source printout).

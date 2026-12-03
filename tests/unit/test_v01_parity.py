@@ -198,6 +198,30 @@ DELIBERATE_SELECTORS = {
 # Properties v0.2 adds to a selector v0.1 already declared. Same doctrine as
 # DELIBERATE_SELECTORS, at declaration rather than selector granularity.
 DELIBERATE_DECLARATIONS = {
+    ("h1", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h2", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h3", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h4", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h5", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h6", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
     ("pre code.hljs", "overflow-x"): (
         "the vendored highlight theme gave a highlighted <code> its own "
         "scrollbar, so highlighted and plain blocks scrolled on different "

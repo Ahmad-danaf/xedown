@@ -11,6 +11,7 @@ def test_every_action_exists_with_its_designed_accelerator():
         shortcuts.PREVIEW_MODE: "<Ctrl><Shift>1",
         shortcuts.MARKDOWN_MODE: "<Ctrl><Shift>2",
         shortcuts.REFRESH: "<Ctrl><Shift>R",
+        shortcuts.OUTLINE: "<Ctrl><Shift>O",
         # No accelerator on purpose -- see shortcuts.SETTINGS's Action entry.
         shortcuts.SETTINGS: None,
         # Ctrl+P is routed, not bound -- see test_ctrl_p_prints_the_preview.
@@ -32,6 +33,7 @@ def test_the_digit_actions_carry_a_shifted_symbol_alias():
         shortcuts.PREVIEW_MODE: ("<Ctrl><Shift>exclam",),
         shortcuts.MARKDOWN_MODE: ("<Ctrl><Shift>at",),
         shortcuts.REFRESH: (),
+        shortcuts.OUTLINE: (),
         shortcuts.SETTINGS: (),
         shortcuts.PRINT: (),
         shortcuts.EXPORT_PDF: (),

@@ -17,6 +17,7 @@ SETTINGS = "XedownSettingsAction"
 PRINT = "XedownPrintAction"
 EXPORT_PDF = "XedownExportPdfAction"
 EXPORT_HTML = "XedownExportHtmlAction"
+OUTLINE = "XedownOutlineAction"
 
 # Where an action's menu item goes. The View menu holds what changes the
 # view; printing and exporting sit in the File menu, in the slot xed leaves
@@ -100,6 +101,12 @@ ACTIONS = (
         "_Refresh Preview",
         "<Ctrl><Shift>R",
         "Re-render the preview from the document as it is now",
+    ),
+    Action(
+        OUTLINE,
+        "_Outline…",
+        "<Ctrl><Shift>O",
+        "Jump to one of the document's headings",
     ),
     Action(
         SETTINGS,

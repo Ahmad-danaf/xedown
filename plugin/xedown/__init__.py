@@ -93,6 +93,7 @@ if _HOST_AVAILABLE:
                 shortcuts.MARKDOWN_MODE: self.show_markdown,
                 shortcuts.REFRESH: self.refresh_preview,
                 shortcuts.SETTINGS: self.open_settings,
+                shortcuts.OUTLINE: self.show_outline,
                 shortcuts.PRINT: self.print_document,
                 shortcuts.EXPORT_PDF: self.export_pdf,
                 shortcuts.EXPORT_HTML: self.export_html,
@@ -331,6 +332,11 @@ if _HOST_AVAILABLE:
             controller = self._markdown_controller()
             if controller is not None:
                 controller.set_mode(Mode.SOURCE)
+
+        def show_outline(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.show_outline()
 
         def print_document(self, *_args):
             controller = self._markdown_controller()

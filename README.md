@@ -82,6 +82,8 @@ between supported, expected, and unverified configurations.
   readable as styled plain code.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and
   optional case sensitivity.
+- Lists the document's headings in a filterable outline, and jumps to one in
+  either mode.
 - Opens web links in the default browser, Markdown links in xed, and asks
   before handing potentially executable local files to the desktop.
 - Follows changes made by git, a terminal, another editor, or a coding agent
@@ -131,6 +133,7 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Go to Markdown source | `Ctrl+Shift+2` |
 | Refresh Preview | `Ctrl+Shift+R` |
 | Find in the visible surface | `Ctrl+F` |
+| Jump to a heading | `Ctrl+Shift+O` |
 | Zoom the preview in / out | `Ctrl+=` (or `Ctrl++`) / `Ctrl+-`, or `Ctrl`+scroll |
 | Reset the preview zoom to 100% | `Ctrl+0` |
 | Print the rendered document (while the preview is showing) | `Ctrl+P` |

@@ -69,6 +69,7 @@ class ModeBar(Gtk.Box):
         "load-images-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "build-preview-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "zoom-reset-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "outline-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     def __init__(self):
@@ -98,6 +99,18 @@ class ModeBar(Gtk.Box):
             self._buttons[mode] = button
 
         self.pack_start(segments, False, False, 0)
+
+        # Beside the mode switch rather than among the chips on the far
+        # side: it is navigation, used in either mode, not a status.
+        self.outline_button = Gtk.Button()
+        self.outline_button.add(self._make_content("Outline", "view-list-symbolic"))
+        self.outline_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.outline_button.set_tooltip_text("Jump to a heading (Ctrl+Shift+O)")
+        self._name(self.outline_button, a11y.NAMES["outline_button"])
+        self.outline_button.connect(
+            "clicked", lambda _button: self.emit("outline-requested")
+        )
+        self.pack_start(self.outline_button, False, False, 6)
 
         # Packed from the trailing edge inward, so each later pack_end lands
         # further in. `set_no_show_all` so a show_all() on the tab cannot

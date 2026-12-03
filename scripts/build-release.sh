@@ -124,6 +124,8 @@ REQUIRED=(
   "xedown/sourcesync.py"
   "xedown/export.py"
   "xedown/exporter.py"
+  "xedown/outline.py"
+  "xedown/outlinepopover.py"
   "xedown/stylesheets.py"
   "xedown/stylewatcher.py"
   "xedown/themes.py"
