@@ -78,6 +78,28 @@ def test_anything_but_flat_fields_keeps_the_raw_text_and_no_fields(body):
     assert found.raw == "\n".join(body)
 
 
+def test_a_key_with_spaces_is_still_yaml():
+    found = parse_front_matter(["---", "Last updated: 2024", "tags:", "  - a", "---"])
+    assert found is not None
+    assert found.fields is None
+    assert found.raw == "Last updated: 2024\ntags:\n  - a"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        ["", "# Intro", "", "Status: draft", "", "Some text here.", ""],
+        ["Status: draft", "", "Some text here."],
+        ["# Notes", "a: 1"],
+    ],
+    ids=["heading-first", "a-paragraph", "comment-first"],
+)
+def test_a_rule_above_prose_with_one_field_line_is_not_front_matter(body):
+    # One `key: value` line is not enough when the rest is not YAML: the
+    # heading and paragraph must render, not vanish into a folded block.
+    assert parse_front_matter(["---", *body, "---", "", "More text"]) is None
+
+
 @pytest.mark.parametrize(
     "lines",
     [

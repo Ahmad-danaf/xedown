@@ -303,12 +303,14 @@ def build_html(
     lang=None,
     remote_images=False,
     front_matter=None,
+    image_display=None,
 ):
     """The complete exported file for `text`.
 
     `remote_images` is whether the reader allows this document's remote
     images in xedown; only then does a web image keep its address in the
-    file (see `renderer.render_fragment`).
+    file (see `renderer.render_fragment`). `image_display` is the reader's
+    Image fallback setting, as for the preview and print.
 
     `highlighted` is what the export page's `highlightedCode()` returned.
     Raises on a failure the caller must report -- unlike the preview, an
@@ -322,6 +324,7 @@ def build_html(
     body = renderer.render_fragment(
         text,
         base_dir=base_dir,
+        image_display=image_display,
         fetch_remote=remote_images,
         for_export=True,
         front_matter=front_matter,

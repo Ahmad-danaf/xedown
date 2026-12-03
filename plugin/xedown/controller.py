@@ -129,6 +129,9 @@ class TabController:
         # measured, so nothing is withheld from a tab that has not loaded.
         self._size_allows_live_refresh = True
         self._preview_deferred = False
+        # The mode the deferral stood in for -- Preview or side by side --
+        # which is what "Build preview" then opens.
+        self._deferred_mode = Mode.PREVIEW
         # Computed once when `_preview_deferred` is set, never re-measured:
         # `_apply_size_guard` runs on every keystroke. A label that goes stale
         # after a huge paste is accepted -- it is a hint offered once, not a
@@ -161,6 +164,7 @@ class TabController:
         # The broken-link report: what the last look found, the text it
         # looked at, and its list, built on first use.
         self._broken_links = []
+        self._broken_links_shown = []
         self._broken_links_text = None
         self._broken_links_popover = None
         self._paper_page = None
@@ -211,6 +215,10 @@ class TabController:
         # to be computed, where `scroll_to_iter` uses whatever estimate is
         # current. Created on first use, deleted in `deactivate`.
         self._place_mark = None
+        # Bumped by every placement and every mode switch, so a placement
+        # still settling from an earlier switch stops instead of scrolling a
+        # hidden view or moving the cursor after the reader has moved on.
+        self._place_generation = 0
         # Side by side: the paned holding the source frame and the preview,
         # where each came from in the tab, and which pane leads the scroll.
         self._paned = None
@@ -283,6 +291,7 @@ class TabController:
             self._broken_links_popover.destroy()
             self._broken_links_popover = None
         self._broken_links = []
+        self._broken_links_shown = []
         self._broken_links_text = None
         if self._export_notice is not None:
             self._export_notice.destroy_notice()
@@ -517,6 +526,7 @@ class TabController:
         # afterwards is a request, and requests are honoured at any size.
         if shows_preview(initial) and perflimits.classify(char_count).defer_initial:
             self._preview_deferred = True
+            self._deferred_mode = initial
             self._deferred_size_label = perflimits.describe_bytes(
                 len(self._render_text().encode("utf-8"))
             )
@@ -587,6 +597,7 @@ class TabController:
         self._remember_scroll(self.state.mode)
         leaving = self.state.mode
         self.state.mode = mode
+        self._place_generation += 1
         self.modebar.set_mode(mode)
         if not initial:
             self._remember_mode(mode)
@@ -1168,11 +1179,18 @@ class TabController:
         looked at where it really is on screen. Content is never touched.
 
         The first step is deferred like `_restore_source_scroll`: the frame
-        has only just been shown.
+        has only just been shown. Each step first checks it is still the
+        latest placement and that no mode switch has come since: a stale one
+        must not scroll, and above all must not move the cursor.
         """
+        self._place_generation += 1
+        generation = self._place_generation
+
+        def current():
+            return self._built and generation == self._place_generation
 
         def start():
-            if not self._built:
+            if not current():
                 return False
             buffer = self.document
             count = buffer.get_line_count()
@@ -1210,7 +1228,7 @@ class TabController:
             return abs(mark_y - value) <= 1
 
         def finish(line, within, tries):
-            if not self._built:
+            if not current():
                 return False
             if not landed() and tries < _PLACE_SETTLE_TRIES:
                 GLib.timeout_add(
@@ -1652,11 +1670,14 @@ class TabController:
                 "link-activated",
                 self._on_broken_link_activated,
             )
-        self._broken_links_popover.show_findings(self._broken_links)
+        # The rows stand for this list, so a row's index is read against it
+        # even after a later render has replaced `_broken_links`.
+        self._broken_links_shown = self._broken_links
+        self._broken_links_popover.show_findings(self._broken_links_shown)
 
     def _on_broken_link_activated(self, _popover, index):
-        if 0 <= index < len(self._broken_links):
-            self._jump_to(self._broken_links[index].line)
+        if 0 <= index < len(self._broken_links_shown):
+            self._jump_to(self._broken_links_shown[index].line)
 
     # --- printing and exporting ----------------------------------------------
 
@@ -1815,6 +1836,7 @@ class TabController:
                 lang=self._page_language(),
                 remote_images=self._fetch_remote(),
                 front_matter=self._front_matter,
+                image_display=self._image_display,
             )
             export.write_text_atomically(destination, page)
         except OSError as exc:
@@ -2257,6 +2279,7 @@ class TabController:
             # call uses it -- no stolen focus, no scroll restore, and no
             # remembered mode written for a choice nobody made.
             self._preview_deferred = True
+            self._deferred_mode = self.state.mode
             self._deferred_size_label = perflimits.describe_bytes(
                 len(self._render_text().encode("utf-8"))
             )
@@ -2505,8 +2528,11 @@ class TabController:
         `set_mode`'s job, as the funnel every route into Preview goes
         through. The *live refresh* guard stays on -- a document big enough
         to defer is big enough to keep off the keystroke path.
+
+        It opens the mode that was deferred: a document set to open side by
+        side gets side by side, and that is what is remembered for it.
         """
-        self.set_mode(Mode.PREVIEW)
+        self.set_mode(self._deferred_mode)
 
     def _on_image_error(self, source):
         """The page says an image did not load. Say why, when xedown knows.

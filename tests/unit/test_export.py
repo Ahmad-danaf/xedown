@@ -559,3 +559,28 @@ def test_a_printed_page_names_a_missing_image_as_written(tmp_path):
     assert str(tmp_path) not in printed
     # The preview, read at this desk, still gives the full path.
     assert str(tmp_path) in renderer.render_document(text, str(tmp_path))
+
+
+@pytest.mark.parametrize(
+    "display, shown, absent",
+    [
+        ("placeholder", "xedown-image-error", None),
+        ("alt", "the map", "xedown-image-error"),
+        ("hidden", None, "the map"),
+    ],
+)
+def test_build_html_follows_the_image_fallback_setting(
+    tmp_path, display, shown, absent
+):
+    page = export.build_html(
+        "![the map](missing.png)\n",
+        base_dir=str(tmp_path),
+        document_path=str(tmp_path / "notes.md"),
+        highlighted=[],
+        image_display=display,
+    )
+    body = page.split("<body", 1)[1]
+    if shown:
+        assert shown in body
+    if absent:
+        assert absent not in body

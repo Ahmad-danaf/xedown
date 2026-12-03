@@ -87,9 +87,13 @@ of surrounding quotes taken off a value, and any other shape — a list, a
 nested map, a comment — is shown exactly as written, in a code block.
 
 **What is not front matter:** a `---` anywhere but the first line, a block
-that never closes, and a block with no `key:` line in it at all, which is a
-rule and a setext heading and renders as one. cmark-gfm has no notion of
-front matter either, so the audit does not measure any of this.
+that never closes, a block with no `key:` line in it at all, which is a
+rule and a setext heading and renders as one, and a block that does not
+read as YAML: one that opens on anything but a `key:` line (a `# Heading`
+is a heading, not a comment, there), or that has a line of prose in it. A
+rule above a heading and a paragraph mentioning `Status: draft` stays
+Markdown. cmark-gfm has no notion of front matter either, so the audit does
+not measure any of this.
 
 ### Alerts are measured against GitHub's documentation, not cmark-gfm
 

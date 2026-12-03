@@ -72,6 +72,13 @@ _FRONT_MATTER_CLOSE = ("---", "...")
 _FRONT_MATTER_FIELD = re.compile(
     r"([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:(?:[ \t]+(.*?))?[ \t]*"
 )
+# What a line of a block that is not all flat fields may look like and still
+# be read as YAML: a mapping entry with any key (`Last updated: 2024`), an
+# indented line (nesting, a continuation, a block scalar), a list item, or a
+# comment. A line of prose matches none of them. A comment may not come
+# first, because `# Intro` is also a heading.
+_YAML_ENTRY = re.compile(r"[^\s#:-][^:]*:(?:[ \t].*)?")
+_YAML_OTHER = re.compile(r"[ \t].*|-(?:[ \t].*)?|#(?:[ \t].*)?")
 
 
 def _unquote(value):
@@ -86,9 +93,12 @@ def parse_front_matter(lines):
     It opens on line 1 with exactly `---` and closes with `---` or `...`.
     No YAML library: a block whose lines are all flat `key: value` pairs
     yields its fields, and any other shape keeps only its raw text, so it
-    can be shown exactly as written. A block with no field-shaped line at
-    all is not taken -- `---`, a line of text, `---` is a rule and a
-    setext heading. An empty block is front matter with nothing to show.
+    can be shown exactly as written -- but only when every line of it is
+    YAML-shaped and it opens on a mapping entry, so a rule above a heading
+    and a paragraph that happens to contain `Status: draft` stays Markdown.
+    A block with no field-shaped line at all is not taken -- `---`, a line
+    of text, `---` is a rule and a setext heading. An empty block is front
+    matter with nothing to show.
     """
     if not lines or lines[0].rstrip() != _FRONT_MATTER_OPEN:
         return None
@@ -111,6 +121,11 @@ def parse_front_matter(lines):
         return None
     raw = "\n".join(body).strip("\n")
     if not all(matches):
+        if not _YAML_ENTRY.fullmatch(content[0].rstrip()) or not all(
+            _YAML_ENTRY.fullmatch(line.rstrip()) or _YAML_OTHER.fullmatch(line)
+            for line in content[1:]
+        ):
+            return None
         return FrontMatter(close + 1, None, raw)
     fields = [(m.group(1), _unquote(m.group(2) or "")) for m in matches]
     return FrontMatter(close + 1, fields, raw)
