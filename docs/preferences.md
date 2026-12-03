@@ -50,8 +50,9 @@ Each step follows Firefox's zoom ladder: 30, 50, 67, 80, 90,
 100, 110, 120, 133, 150, 170, 200, 240, 300, 400 and 500%. A touchpad adds up
 its small scroll movements into whole steps. One zoom level applies to every
 open preview and is remembered between sessions. The mode bar shows it
-whenever it is not 100%. The zoom keys do nothing in Markdown mode, so they
-never interfere with typing.
+whenever it is not 100%. xedown only takes the zoom keys while the preview
+is showing. In Markdown mode they belong to xed: with xed's bundled **Text
+Size** plugin enabled, the same keys enlarge the editor's text instead.
 
 ## Modes and refreshing
 

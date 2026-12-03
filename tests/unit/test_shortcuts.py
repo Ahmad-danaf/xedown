@@ -398,8 +398,9 @@ def test_no_xedown_accelerator_collides_with_one_of_xeds():
 
 # --- Zoom ------------------------------------------------------------------
 # Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 are what every browser, VS Code's own
-# Markdown preview and GNOME's document viewers use, and xed 3.8.9 binds none
-# of them outside print preview.
+# Markdown preview and GNOME's document viewers use. xed's bundled Text Size
+# plugin binds the same keys (and Ctrl+scroll) for the editor; xedown takes
+# them only while the preview is showing, so each zooms its own surface.
 
 
 @pytest.mark.parametrize("key_name", ["equal", "plus", "kp_add"])
