@@ -224,7 +224,7 @@ from xedown import vendoring
 markdown = vendoring.import_markdown()
 assert sys.argv[1] in markdown.__file__, markdown.__file__
 
-for needed in ("<table>", "<input", "<del>", 'class="language-python"'):
+for needed in ("<table", "<input", "<del>", 'class="language-python"'):
     assert needed in page, f"missing from rendered output: {needed}"
 for broken in ("Cannot render this document", "Installation incomplete"):
     assert broken not in page, f"render fell back to an error page: {broken}"
