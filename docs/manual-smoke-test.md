@@ -223,7 +223,7 @@ explained inline below.
 | 119 | Copy an image beside a Markdown document of your own, reference it, then `chmod 000` the image and press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>R</kbd> | A placeholder says the image could not be read, naming it, with your alt text alongside — not "not found", and not a blank space |
 | 120 | Add `![diagram](http://[::1/a.png)` — a malformed address — to that document and refresh | A placeholder says the reference could not be resolved. Nothing is fetched, and the rest of the document renders normally |
 | 121 | In the same document, write a paragraph and start a `-` list on the very next line, with no blank line between them | It renders as a list under the paragraph, the way GitHub renders it — not as one run-on paragraph |
-| 122 | *Preferences → Plugins*, select **Xedown** | The version reads **1.0.0** |
+| 122 | *Preferences → Plugins*, select **Xedown** | The version reads **1.1.0** |
 | 123 | Clean up: **Restore defaults…** in the settings window, `chmod 644` the image from row 119, and delete the scratch document and image rows 119–121 used | Your settings are back to defaults and nothing from these rows is left behind |
 | 124 | Create a new Markdown document referencing a real `https://` image you can reach (any image URL from a GitHub README works), save it, and open it in Preview, with `remote_images` left at its default `never` | A placeholder names the address and says the image was not loaded, and the mode bar shows a chip reading `1 remote image` next to a **Load** button |
 | 125 | Click **Load** | The placeholder is replaced by a loading skeleton, then by the real image once it arrives; the chip and **Load** button disappear once nothing is left blocked |

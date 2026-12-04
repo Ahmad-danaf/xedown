@@ -6,6 +6,8 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-04
+
 ### Added
 
 - Copy with formatting. Right-click the preview for **Copy with

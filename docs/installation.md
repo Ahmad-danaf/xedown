@@ -25,17 +25,17 @@ packages but does not install them for you.
 On Linux Mint, open a terminal and run:
 
 ```bash
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.0.0/xedown-1.0.0.tar.gz
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.0.0/install.sh
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.0.0/uninstall.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.0/xedown-1.1.0.tar.gz
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.0/install.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.0/uninstall.sh
 chmod +x install.sh uninstall.sh
-./install.sh --from xedown-1.0.0.tar.gz
+./install.sh --from xedown-1.1.0.tar.gz
 ```
 
 This fetches the three assets from the
-[v1.0.0 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.0.0)
+[v1.1.0 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.1.0)
 into the current directory. To download them by hand instead, get
-`xedown-1.0.0.tar.gz`, `install.sh`, and `uninstall.sh` from that page and put
+`xedown-1.1.0.tar.gz`, `install.sh`, and `uninstall.sh` from that page and put
 them in the same directory before running the two commands above.
 
 The installer validates the archive and this machine before replacing an
@@ -67,7 +67,7 @@ If you cannot use the installer:
 
 ```bash
 mkdir -p ~/.local/share/xed/plugins
-tar -xzf xedown-1.0.0.tar.gz -C ~/.local/share/xed/plugins
+tar -xzf xedown-1.1.0.tar.gz -C ~/.local/share/xed/plugins
 ```
 
 Then enable **Xedown** in xed's plugin preferences. Manual extraction bypasses
