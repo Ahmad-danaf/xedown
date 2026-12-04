@@ -7,9 +7,6 @@ not all of GFM. This file lists every difference from GitHub's own rendering
 that is known, says why each one is the way it is, and tells you what to write
 instead where anything can be done about it.
 
-Task-list text can include inline code, emphasis, and links. The read-only
-checkbox stays at the start of the item while the content wraps in the preview.
-
 ## How this was measured
 
 The differences below are not a reading of two specifications. They come from
