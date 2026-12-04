@@ -6,6 +6,8 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.1] - 2026-12-04
+
 ### Fixed
 
 - Tabs inside fenced code blocks are preserved verbatim instead of being
