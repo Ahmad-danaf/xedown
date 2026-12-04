@@ -1,4 +1,5 @@
 import os
+import re
 
 import pytest
 from xedown import errors, settings, stylesheets, themes, vendoring
@@ -320,14 +321,35 @@ def test_assemble_puts_the_layers_in_order():
     # block and pass under either order -- the same trap test_themes.py
     # records having fallen into once already.
     theme_css, _ = stylesheets.assemble_css("repository")
-    assert css == theme_css + "\n" + stylesheets.metrics_css(style) + "\n/*USER*/"
+    print_css = vendoring.read_resource(stylesheets.PRINT_STYLESHEET)
+    assert css == "\n".join(
+        [theme_css, stylesheets.metrics_css(style), print_css, "/*USER*/"]
+    )
 
 
 def test_assemble_emits_no_layer_for_an_unset_user_stylesheet():
     style = stylesheets.PreviewStyle()
     css, _ = stylesheets.assemble(style)
     theme_css, _ = stylesheets.assemble_css(themes.DEFAULT_THEME)
-    assert css == theme_css + "\n" + stylesheets.metrics_css(style)
+    print_css = vendoring.read_resource(stylesheets.PRINT_STYLESHEET)
+    assert css == "\n".join([theme_css, stylesheets.metrics_css(style), print_css])
+
+
+def test_every_print_rule_is_inside_a_print_media_block():
+    """Nothing in print.css may change the page on screen."""
+    text = vendoring.read_resource(stylesheets.PRINT_STYLESHEET)
+    body = re.sub(r"/\*.*?\*/", "", text, flags=re.DOTALL).strip()
+    assert body.startswith("@media print {") and body.endswith("}")
+    depth = 0
+    closes = []
+    for index, char in enumerate(body):
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth == 0:
+                closes.append(index)
+    assert closes == [len(body) - 1], "a rule sits outside the print block"
 
 
 def test_assemble_with_no_style_at_all_still_works():

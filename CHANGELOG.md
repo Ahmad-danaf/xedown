@@ -4,6 +4,159 @@ All notable user-facing changes are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.1.0] - 2026-12-04
+
+### Added
+
+- Copy with formatting. Right-click the preview for **Copy with
+  Formatting** (the selection) or **Copy Document with Formatting**
+  (everything), and paste into an email, Google Docs or LibreOffice with
+  headings, emphasis, lists, tables, links and code intact. Images from your
+  own disk travel inside the copy; an image from the web is left as its
+  description, so nothing is fetched by whoever pastes it. Links to other
+  files on your machine and to places inside the document keep their text
+  but stop being links, because they would lead nowhere from there.
+  Programs that take only plain text get a tidy plain-text version.
+- Word count and reading time. Turn on *Preferences → Show word count and
+  reading time* for a quiet "1,240 words · 6 min read" on the mode bar while
+  the preview is showing. Code blocks, web addresses and front matter are
+  not counted; Chinese and Japanese text is counted by character.
+
+- Back after a jump. After following a link inside the document — a table
+  of contents entry, a footnote, a heading anchor — or jumping from the
+  outline or the broken-link list, Alt+Left or the mouse's back button in
+  the preview returns you to where you were, as many times as you jumped.
+- Footnote preview. Point at a footnote's number, or move to it with Tab,
+  and its text appears beside it; no need to jump down and back. Escape
+  closes it.
+- Images full size. An image the column has shrunk shows a zoom pointer;
+  click it (or Tab to it and press Enter) to see it as large as the pane
+  allows, over a dimmed page. Escape, Enter or a click closes it. An image
+  that is a link still follows its link, and nothing is downloaded again.
+
+- Broken-link report. When a document has links that point at nothing, the
+  mode bar says so ("3 broken links"); click it for the list, and choose one
+  to jump to it, in the preview or in the source. It covers links to local
+  files and folders that do not exist, local images that do not exist, and
+  `#anchors` that match no heading or anchor in the document. Only this
+  machine is looked at: a web address is never checked, and nothing is
+  fetched. Edited since the preview last rendered, the list is the document
+  as it is now.
+
+- Front matter. A YAML block between `---` lines at the very top of a file
+  (Jekyll, Hugo, Astro, Obsidian, MkDocs) is shown as one muted
+  *Front matter* line that opens to its fields, instead of two rules and a
+  paragraph of `key: value` text. Flat `key: value` fields are listed as a
+  table; anything else (lists, nesting, comments) is shown exactly as
+  written, in a code block. Nothing parses the YAML. A rule above ordinary
+  text is left alone, even when a line of that text looks like
+  `key: value`. *Preferences → Front matter* can show it open instead, or
+  hide it altogether; the choice holds for the preview, printing and
+  export.
+
+- GitHub alerts. A quote that starts with `[!NOTE]`, `[!TIP]`,
+  `[!IMPORTANT]`, `[!WARNING]` or `[!CAUTION]` on its own line is drawn as a
+  callout, the way GitHub draws it: a bar in the kind's colour, an icon and a
+  title naming the kind, in every theme, light and dark, and in print and
+  HTML export. Until now the marker was printed as text at the top of a
+  plain quote.
+
+- Side by side. **Split** on the mode bar, *View → Side by Side* or
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>3</kbd> shows the Markdown source and
+  the preview next to each other. The preview updates as you type, and the
+  two panes scroll together: whichever one you last scrolled, clicked or
+  typed in leads, and the other follows it block by block. Following never
+  moves the cursor. Drag the divider to change the split; every tab uses
+  that share until xed is closed. Keys go to the pane that has focus: from
+  the source, <kbd>Ctrl</kbd>+<kbd>F</kbd>, copying, zoom and
+  <kbd>Ctrl</kbd>+<kbd>P</kbd> are xed's own, as in Markdown mode.
+  *Toggle Markdown Preview* from side by side shows the source alone.
+  **Open Markdown files in** gains a *Side by side* choice, and remembered
+  modes remember it too. Live updating keeps the existing large-document
+  limit: past it, side by side shows a **Refresh** button instead.
+- An outline. **Outline** on the mode bar, *View → Outline…* or
+  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> lists the document's
+  headings, indented by structure, with the section you are reading already
+  selected. Type to filter (case and accents are ignored), use the arrow
+  keys, and press <kbd>Enter</kbd> or click to jump: in Preview the page
+  scrolls to the heading; in Markdown mode the cursor moves to the heading's
+  line. Headings inside quotations and list items are part of those blocks
+  and are not listed.
+- Print and export. *File → Print Rendered Markdown…* prints the document as
+  the preview renders it (<kbd>Ctrl</kbd>+<kbd>P</kbd> does the same while the
+  preview is showing; in Markdown mode it stays xed's own source printout).
+  *File → Export as PDF…* and *Export as HTML…* save it beside the document
+  under its own name. Paper keeps your theme's type, accent and code colours
+  on white, in its light variant whatever the desktop appearance, with no
+  copy buttons or other interface; long code lines and wide tables wrap
+  instead of being cut off, headings stay with the text they introduce, and
+  a link that leaves the document prints its address after its text. A PDF
+  gets the document's first heading as its title. An exported web page is a
+  single file with no script in it: local images are carried inside it,
+  syntax colours are already applied, links to neighbouring files stay
+  relative, nothing names a path on your machine, and it follows the
+  reader's light or dark setting with the theme's own dark palette. A web
+  image is kept only if remote images are allowed for the document. A bar under the mode bar
+  says when the file is saved, with **Open** and **Show in Folder**.
+- Switching modes keeps your place. Reading the preview, spotting a typo and
+  pressing <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>M</kbd> opens the source at
+  the same paragraph, and switching back opens the preview where you were in
+  the source. If the cursor would be off screen there, it moves to the top of
+  the view so typing lands where you are looking; a cursor already in view,
+  and any selection, stay put. Documents whose preview shows an error, or is
+  held back for size, keep each mode's own scroll position as before.
+- Preview zoom, the way a browser does it: <kbd>Ctrl</kbd>+scroll,
+  <kbd>Ctrl</kbd>+<kbd>=</kbd> / <kbd>Ctrl</kbd>+<kbd>+</kbd> to zoom in,
+  <kbd>Ctrl</kbd>+<kbd>-</kbd> to zoom out and <kbd>Ctrl</kbd>+<kbd>0</kbd> to
+  reset, from 30% to 500%. The whole page scales (text, code, images and the
+  reading column), and one level applies to every preview and is remembered
+  between sessions. The mode bar shows the level whenever it is not 100%, and
+  clicking it resets the zoom. It is also a **Zoom** preference
+  (`preview_zoom`).
+- Code blocks with long lines are readable. A block whose line runs past the
+  edge now fades out at the cut and says how much is hidden
+  (`↔ 141 more characters`), instead of clipping it behind a scrollbar that
+  only appears on hover. **Wrap lines** wraps that block, with each
+  continuation indented under its own line, and **Unwrap** puts it back. A
+  wrapped block stays wrapped while you edit, when you switch back from
+  Markdown mode and when you change theme, and Copy and Find are unaffected.
+  Blocks that fit look exactly as before.
+
+### Fixed
+
+- A local image or link with a query on the end, like `img.png?raw=true`
+  (a common way GitHub READMEs point at their own images), now shows the
+  image and opens the file. The query was being read as part of the file's
+  name, so the preview said "Image not found" and the broken-link report
+  agreed. An encoded `%3F` is still a literal `?` in the name.
+- Heading ids are now GitHub's, so a table of contents written for GitHub
+  works in the preview. A heading with punctuation in it, such as
+  *Calendar & Contacts* (`#calendar--contacts`), or with accented letters,
+  such as *Café* (`#café`), used to get a different id, and clicking a link
+  to it did nothing.
+- Two quotes separated by a blank line were drawn as one quotation. A blank
+  line now ends a quote, as on GitHub; an empty `>` line still keeps one
+  quotation together.
+- A syntax-highlighted code block scrolled on its inner element while a plain
+  one scrolled on the block itself. Both now scroll the same way.
+- A table cell holding a long unbroken token (a `data:` URI, a path, a URL)
+  widened its whole column to fit it, pushing the table past the edge of the
+  page and squeezing the other columns into tall, thin rows. Code and links
+  in a cell now break where they have to, and the table fits the page.
+- The **Copy** button covered the first line of a code block whose first
+  line ran under it. That block now gets room above its code; other blocks
+  keep their spacing.
+- With an always-visible scrollbar, a cut-off code block's *more characters*
+  footer and edge fades sat on top of the scrollbar. They now sit above it.
+
+### Changed
+
+- The mode switch (*Preview | Markdown | Split*) is centred on the mode bar,
+  with **Outline** at its leading edge.
+- **Text size** now goes up to 48 px (was 28 px).
+
 ## [1.0.0] - 2026-08-17
 
 The first stable public release, and the first public release since 0.2.0.

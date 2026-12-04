@@ -7,7 +7,7 @@ guarded and the activatable classes are defined only when the host is present.
 
 import sys
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 try:
     import gi
@@ -26,12 +26,12 @@ except (ImportError, ValueError) as exc:  # pragma: no cover - host-only path
 if _HOST_AVAILABLE:
     from gi.repository import Gdk, GLib, GObject, Gtk, PeasGtk, Xed
 
-    from . import shortcuts
+    from . import exporter, shortcuts
     from .controller import TabController
     from .document_state import Mode
     from .prefswindow import SettingsPanel, SettingsWindow
 
-    MENU_PATH = "/MenuBar/ViewMenu/ViewOps_1"
+    MENU_PATH = shortcuts.VIEW_MENU
     _CONTROLLER_ATTRIBUTE = "_xedown_controller"
 
     def _deactivate_view(view):
@@ -91,8 +91,13 @@ if _HOST_AVAILABLE:
                 shortcuts.TOGGLE: self.toggle_preview,
                 shortcuts.PREVIEW_MODE: self.show_preview,
                 shortcuts.MARKDOWN_MODE: self.show_markdown,
+                shortcuts.SPLIT_MODE: self.show_split,
                 shortcuts.REFRESH: self.refresh_preview,
                 shortcuts.SETTINGS: self.open_settings,
+                shortcuts.OUTLINE: self.show_outline,
+                shortcuts.PRINT: self.print_document,
+                shortcuts.EXPORT_PDF: self.export_pdf,
+                shortcuts.EXPORT_HTML: self.export_html,
             }
             self._action_group.add_actions(
                 [
@@ -109,12 +114,12 @@ if _HOST_AVAILABLE:
             )
             manager.insert_action_group(self._action_group)
             self._ui_id = manager.new_merge_id()
-            # One merge id for all four, so do_deactivate takes them out the
-            # same way it always did -- together.
+            # One merge id for every item, in both menus, so do_deactivate
+            # takes them out the same way it always did -- together.
             for action in shortcuts.ACTIONS:
                 manager.add_ui(
                     self._ui_id,
-                    MENU_PATH,
+                    action.menu_path,
                     action.name,
                     action.name,
                     Gtk.UIManagerItemType.MENUITEM,
@@ -255,9 +260,16 @@ if _HOST_AVAILABLE:
             ).lower()
             modifiers = event.state & Gtk.accelerator_get_default_mod_mask()
             control_only = modifiers == Gdk.ModifierType.CONTROL_MASK
+            control_shift = modifiers == (
+                Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.SHIFT_MASK
+            )
             no_modifier = modifiers == 0
             if control_only:
                 if key_name not in shortcuts.HANDLED_KEYS:
+                    return False
+            elif control_shift:
+                # Only "+", "=" and "0", on layouts that need Shift for them.
+                if key_name not in shortcuts.SHIFTED_ZOOM_KEYS:
                     return False
             elif no_modifier:
                 if key_name not in shortcuts.UNMODIFIED_KEYS:
@@ -270,13 +282,18 @@ if _HOST_AVAILABLE:
             action = shortcuts.route_key(
                 key_name,
                 control_only=control_only,
+                control_shift=control_shift,
                 no_modifier=no_modifier,
                 focus_is_editable=_focus_is_editable(focus),
-                previewing=controller is not None and controller.is_previewing,
+                previewing=controller is not None
+                and controller.preview_has_keys(focus),
                 focus_in_preview_search=(
                     controller is not None and controller.focus_is_search_entry(focus)
                 ),
                 search_open=controller is not None and controller.is_searching,
+                overlay_open=controller is not None
+                and controller.preview is not None
+                and controller.preview.overlay_open,
             )
             if action is None:
                 return False
@@ -286,6 +303,16 @@ if _HOST_AVAILABLE:
                 controller.preview.select_all()
             elif action is shortcuts.KeyAction.FIND:
                 controller.open_search()
+            elif action is shortcuts.KeyAction.ZOOM_IN:
+                controller.zoom_by(1)
+            elif action is shortcuts.KeyAction.ZOOM_OUT:
+                controller.zoom_by(-1)
+            elif action is shortcuts.KeyAction.ZOOM_RESET:
+                controller.reset_zoom()
+            elif action is shortcuts.KeyAction.PRINT:
+                controller.export(exporter.PRINT)
+            elif action is shortcuts.KeyAction.DISMISS:
+                controller.preview.dismiss()
             else:
                 controller.close_search()
             return True
@@ -312,6 +339,31 @@ if _HOST_AVAILABLE:
             controller = self._markdown_controller()
             if controller is not None:
                 controller.set_mode(Mode.SOURCE)
+
+        def show_split(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.set_mode(Mode.SPLIT)
+
+        def show_outline(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.show_outline()
+
+        def print_document(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.export(exporter.PRINT)
+
+        def export_pdf(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.export(exporter.PDF)
+
+        def export_html(self, *_args):
+            controller = self._markdown_controller()
+            if controller is not None:
+                controller.export(exporter.HTML)
 
         def refresh_preview(self, *_args):
             controller = self._markdown_controller()

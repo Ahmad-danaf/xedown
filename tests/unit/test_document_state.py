@@ -7,6 +7,9 @@ from xedown.document_state import (
     is_markdown_path,
     mode_from_setting,
     setting_name,
+    shows_preview,
+    shows_source,
+    toggled,
 )
 
 
@@ -36,6 +39,37 @@ def test_toggle_switches_and_returns_new_mode():
     assert state.toggle() is Mode.SOURCE
     assert state.mode is Mode.SOURCE
     assert state.toggle() is Mode.PREVIEW
+
+
+def test_toggle_from_side_by_side_hides_the_preview():
+    # Ctrl+Shift+M flips whether the preview is showing; beside the source
+    # it is, so the toggle leaves the source alone rather than the preview.
+    state = DocumentState(Mode.SPLIT)
+    assert state.toggle() is Mode.SOURCE
+    assert toggled(Mode.SPLIT) is Mode.SOURCE
+
+
+def test_which_surfaces_each_mode_shows():
+    assert [shows_preview(m) for m in Mode] == [
+        m in (Mode.PREVIEW, Mode.SPLIT) for m in Mode
+    ]
+    assert [shows_source(m) for m in Mode] == [
+        m in (Mode.SOURCE, Mode.SPLIT) for m in Mode
+    ]
+    assert shows_preview(Mode.SPLIT) and shows_source(Mode.SPLIT)
+
+
+def test_side_by_side_keeps_each_surface_under_its_own_mode():
+    state = DocumentState(Mode.SPLIT)
+    with pytest.raises(ValueError):
+        state.store_scroll(Mode.SPLIT, 0.5)
+    with pytest.raises(ValueError):
+        state.scroll_for(Mode.SPLIT)
+
+
+def test_side_by_side_is_written_as_split():
+    assert setting_name(Mode.SPLIT) == "split"
+    assert mode_from_setting(" Split ") is Mode.SPLIT
 
 
 def test_scroll_is_remembered_per_mode_independently():

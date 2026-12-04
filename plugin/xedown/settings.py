@@ -22,11 +22,14 @@ PREVIEW_THEME = "preview_theme"
 CUSTOM_STYLESHEET = "custom_stylesheet"
 CONTENT_WIDTH_REM = "content_width_rem"
 TEXT_SIZE_PX = "text_size_px"
+PREVIEW_ZOOM = "preview_zoom"
 AUTO_REFRESH = "auto_refresh"
 REFRESH_DELAY_MS = "refresh_delay_ms"
 REMOTE_IMAGES = "remote_images"
 IMAGE_FALLBACK = "image_fallback"
 CODE_COPY_BUTTONS = "code_copy_buttons"
+FRONT_MATTER = "front_matter"
+WORD_COUNT = "word_count"
 TEXT_DIRECTION = "text_direction"
 WATCH_EXTERNAL_CHANGES = "watch_external_changes"
 
@@ -116,7 +119,7 @@ class PathSetting(_Setting):
 
 
 SETTINGS = (
-    ChoiceSetting(DEFAULT_MODE, ("preview", "markdown"), "preview"),
+    ChoiceSetting(DEFAULT_MODE, ("preview", "markdown", "split"), "preview"),
     BoolSetting(REMEMBER_MODE_PER_FILE, True),
     ChoiceSetting(
         PREVIEW_THEME,
@@ -125,12 +128,18 @@ SETTINGS = (
     ),
     PathSetting(CUSTOM_STYLESHEET),
     NumberSetting(CONTENT_WIDTH_REM, 46.0, 30.0, 100.0),
-    NumberSetting(TEXT_SIZE_PX, 16.0, 11.0, 28.0),
+    NumberSetting(TEXT_SIZE_PX, 16.0, 11.0, 48.0),
+    # A percentage, kept to `zoom.LEVELS`' two ends. Written here rather than
+    # imported so this module keeps no dependency on another; test_zoom.py
+    # pins the two together.
+    NumberSetting(PREVIEW_ZOOM, 100, 30, 500, integer=True),
     BoolSetting(AUTO_REFRESH, True),
     NumberSetting(REFRESH_DELAY_MS, 250, 50, 2000, integer=True),
     ChoiceSetting(REMOTE_IMAGES, ("never", "https"), "never"),
     ChoiceSetting(IMAGE_FALLBACK, ("placeholder", "alt", "hidden"), "placeholder"),
     BoolSetting(CODE_COPY_BUTTONS, True),
+    ChoiceSetting(FRONT_MATTER, ("folded", "shown", "hidden"), "folded"),
+    BoolSetting(WORD_COUNT, False),
     ChoiceSetting(TEXT_DIRECTION, ("auto", "ltr", "rtl"), "auto"),
     BoolSetting(WATCH_EXTERNAL_CHANGES, True),
 )

@@ -10,9 +10,15 @@ def test_every_action_exists_with_its_designed_accelerator():
         shortcuts.TOGGLE: "<Ctrl><Shift>M",
         shortcuts.PREVIEW_MODE: "<Ctrl><Shift>1",
         shortcuts.MARKDOWN_MODE: "<Ctrl><Shift>2",
+        shortcuts.SPLIT_MODE: "<Ctrl><Shift>3",
         shortcuts.REFRESH: "<Ctrl><Shift>R",
+        shortcuts.OUTLINE: "<Ctrl><Shift>O",
         # No accelerator on purpose -- see shortcuts.SETTINGS's Action entry.
         shortcuts.SETTINGS: None,
+        # Ctrl+P is routed, not bound -- see test_ctrl_p_prints_the_preview.
+        shortcuts.PRINT: None,
+        shortcuts.EXPORT_PDF: None,
+        shortcuts.EXPORT_HTML: None,
     }
 
 
@@ -27,8 +33,13 @@ def test_the_digit_actions_carry_a_shifted_symbol_alias():
         shortcuts.TOGGLE: (),
         shortcuts.PREVIEW_MODE: ("<Ctrl><Shift>exclam",),
         shortcuts.MARKDOWN_MODE: ("<Ctrl><Shift>at",),
+        shortcuts.SPLIT_MODE: ("<Ctrl><Shift>numbersign",),
         shortcuts.REFRESH: (),
+        shortcuts.OUTLINE: (),
         shortcuts.SETTINGS: (),
+        shortcuts.PRINT: (),
+        shortcuts.EXPORT_PDF: (),
+        shortcuts.EXPORT_HTML: (),
     }
 
 
@@ -86,6 +97,44 @@ def test_every_other_action_still_requires_a_markdown_document():
     for action in shortcuts.ACTIONS:
         if action.name != shortcuts.SETTINGS:
             assert action.requires_markdown
+
+
+def test_printing_and_exporting_live_in_the_file_menu():
+    placed = {a.name: a.menu_path for a in shortcuts.ACTIONS}
+    for name in (shortcuts.PRINT, shortcuts.EXPORT_PDF, shortcuts.EXPORT_HTML):
+        assert placed.pop(name) == shortcuts.FILE_MENU
+    assert set(placed.values()) == {shortcuts.VIEW_MENU}
+
+
+def _route_print(key, **state):
+    defaults = {"control_only": True, "focus_is_editable": False, "previewing": True}
+    defaults.update(state)
+    return shortcuts.route_key(key, **defaults)
+
+
+def test_ctrl_p_prints_the_preview():
+    assert _route_print("p") is shortcuts.KeyAction.PRINT
+
+
+def test_ctrl_p_is_xeds_in_markdown_mode_and_in_any_text_field():
+    assert _route_print("p", previewing=False) is None
+    assert _route_print("p", focus_is_editable=True) is None
+    assert (
+        _route_print("p", focus_is_editable=True, focus_in_preview_search=True) is None
+    )
+
+
+def test_ctrl_shift_p_is_never_taken():
+    assert (
+        shortcuts.route_key(
+            "p",
+            control_only=False,
+            control_shift=True,
+            focus_is_editable=False,
+            previewing=True,
+        )
+        is None
+    )
 
 
 def test_ctrl_r_is_never_proposed():
@@ -394,3 +443,122 @@ def test_no_xedown_accelerator_collides_with_one_of_xeds():
             assert (
                 shortcuts.parse_accelerator(accel) not in taken
             ), f"{accel} ({action.name}) is already xed's"
+
+
+# --- Zoom ------------------------------------------------------------------
+# Ctrl+= / Ctrl++ / Ctrl+- / Ctrl+0 are what every browser, VS Code's own
+# Markdown preview and GNOME's document viewers use. xed's bundled Text Size
+# plugin binds the same keys (and Ctrl+scroll) for the editor; xedown takes
+# them only while the preview is showing, so each zooms its own surface.
+
+
+@pytest.mark.parametrize("key_name", ["equal", "plus", "kp_add"])
+def test_ctrl_equals_or_plus_zooms_in(key_name):
+    assert _route(key_name=key_name) is shortcuts.KeyAction.ZOOM_IN
+
+
+@pytest.mark.parametrize("key_name", ["minus", "kp_subtract"])
+def test_ctrl_minus_zooms_out(key_name):
+    assert _route(key_name=key_name) is shortcuts.KeyAction.ZOOM_OUT
+
+
+@pytest.mark.parametrize("key_name", ["0", "kp_0"])
+def test_ctrl_zero_resets_the_zoom(key_name):
+    assert _route(key_name=key_name) is shortcuts.KeyAction.ZOOM_RESET
+
+
+@pytest.mark.parametrize("key_name", ["plus", "equal"])
+def test_ctrl_shift_plus_zooms_in_where_plus_is_a_shifted_key(key_name):
+    # On a US layout "+" is Shift+=, so Ctrl++ arrives as `plus` with Shift
+    # still held; on a German one "=" is Shift+0.
+    assert (
+        _route(key_name=key_name, control_only=False, control_shift=True)
+        is shortcuts.KeyAction.ZOOM_IN
+    )
+
+
+def test_ctrl_shift_zero_resets_where_digits_are_shifted():
+    # AZERTY: the 0 key types "à" unshifted, so Ctrl+0 arrives as `0` with
+    # Shift held.
+    assert (
+        _route(key_name="0", control_only=False, control_shift=True)
+        is shortcuts.KeyAction.ZOOM_RESET
+    )
+
+
+@pytest.mark.parametrize(
+    "key_name", ["minus", "kp_0", "kp_add", "parenright", "c", "a", "f"]
+)
+def test_ctrl_shift_is_never_ours_for_anything_else(key_name):
+    # <Ctrl><Shift>0 and friends belong to the host and its plugins.
+    assert _route(key_name=key_name, control_only=False, control_shift=True) is None
+
+
+@pytest.mark.parametrize("key_name", ["equal", "minus", "0"])
+def test_zoom_keys_are_left_alone_outside_the_preview(key_name):
+    assert _route(key_name=key_name, previewing=False) is None
+
+
+@pytest.mark.parametrize("key_name", ["equal", "minus", "0"])
+def test_zoom_keys_are_left_alone_while_typing_elsewhere(key_name):
+    assert _route(key_name=key_name, focus_is_editable=True) is None
+
+
+def test_zoom_keys_still_work_from_the_preview_search_entry():
+    # As in a browser, where the find bar does not stop Ctrl+= zooming.
+    assert (
+        _route(key_name="equal", focus_is_editable=True, focus_in_preview_search=True)
+        is shortcuts.KeyAction.ZOOM_IN
+    )
+
+
+def test_ctrl_shift_zero_is_still_refused_outside_the_preview():
+    assert (
+        _route(key_name="0", control_only=False, control_shift=True, previewing=False)
+        is None
+    )
+
+
+def test_every_zoom_key_is_in_handled_keys():
+    for key_name in shortcuts.ZOOM_KEYS:
+        assert key_name in shortcuts.HANDLED_KEYS
+    assert shortcuts.SHIFTED_ZOOM_KEYS <= set(shortcuts.ZOOM_KEYS)
+
+
+def test_escape_closes_what_the_page_shows_over_itself_first():
+    # A footnote's preview or an image full size: xed would take Escape
+    # before the page saw it.
+    for search_open in (False, True):
+        assert (
+            _route(
+                key_name="escape",
+                control_only=False,
+                no_modifier=True,
+                search_open=search_open,
+                overlay_open=True,
+            )
+            is shortcuts.KeyAction.DISMISS
+        )
+
+
+def test_escape_with_an_overlay_is_not_ours_over_the_source_or_in_an_entry():
+    assert (
+        _route(
+            key_name="escape",
+            control_only=False,
+            no_modifier=True,
+            previewing=False,
+            overlay_open=True,
+        )
+        is None
+    )
+    assert (
+        _route(
+            key_name="escape",
+            control_only=False,
+            no_modifier=True,
+            focus_is_editable=True,
+            overlay_open=True,
+        )
+        is None
+    )

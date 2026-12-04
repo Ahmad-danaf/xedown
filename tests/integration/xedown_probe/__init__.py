@@ -497,7 +497,66 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
 
     def step_back_to_preview(self):
         self._main_controller().toggle()
-        self._schedule(500, self.step_anchor_link_setup)
+        self._schedule(500, self.step_split_enter)
+        return False
+
+    # --- side by side: xed's own frame moved into a Gtk.Paned ----------------
+    #
+    # The one mode that reparents a widget xed created. Each hazard the
+    # single-surface modes are checked against is checked here too: a stray
+    # show_all(), a save (xed forces the frame visible), and the way back
+    # out, which must leave the tab's tree as xed built it.
+
+    def step_split_enter(self):
+        self._split_children_before = self._children_types()
+        self._activate_named_action("XedownSplitModeAction")
+        self._schedule(600, self.step_split_showall)
+        return False
+
+    def _split_frame_in_paned(self, controller):
+        parent = controller.frame.get_parent()
+        return isinstance(parent, Gtk.Paned) and parent.get_parent() is self.tab
+
+    def step_split_showall(self):
+        self.tab.show_all()
+        controller = self._main_controller()
+        record("split-frame-in-paned", self._split_frame_in_paned(controller))
+        record(
+            "split-both-visible",
+            controller.frame.get_visible() and controller.preview.widget.get_visible(),
+        )
+        record("split-modebar-index0", self.tab.get_children()[0] is controller.modebar)
+        record(
+            "split-preview-is-second",
+            controller.preview.widget.get_parent() is controller.frame.get_parent()
+            and controller.frame.get_parent().get_child2() is controller.preview.widget,
+        )
+        Xed.commands_save_document(self.window, self.document)
+        self._schedule(2000, self.step_split_after_save)
+        return False
+
+    def step_split_after_save(self):
+        controller = self._main_controller()
+        record("split-save-frame-in-paned", self._split_frame_in_paned(controller))
+        record(
+            "split-save-both-visible",
+            controller.frame.get_visible() and controller.preview.widget.get_visible(),
+        )
+        self._activate_named_action("XedownPreviewModeAction")
+        self._schedule(600, self.step_split_left)
+        return False
+
+    def step_split_left(self):
+        self.tab.show_all()
+        controller = self._main_controller()
+        record(
+            "split-left-tree-restored",
+            self._children_types() == self._split_children_before,
+            f"{self._children_types()} vs {self._split_children_before}",
+        )
+        record("split-left-frame-hidden", not controller.frame.get_visible())
+        record("split-left-preview-visible", controller.preview.widget.get_visible())
+        self._schedule(300, self.step_anchor_link_setup)
         return False
 
     # --- real link click: F1 regression guard -------------------------------

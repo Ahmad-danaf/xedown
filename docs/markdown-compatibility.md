@@ -1,7 +1,8 @@
 # Markdown compatibility
 
 xedown renders selected GitHub-flavored Markdown — tables, task lists,
-strikethrough, fenced code, footnotes, and lists that interrupt a paragraph —
+strikethrough, fenced code, footnotes, alerts, and lists that interrupt a
+paragraph —
 not all of GFM. This file lists every difference from GitHub's own rendering
 that is known, says why each one is the way it is, and tells you what to write
 instead where anything can be done about it.
@@ -64,12 +65,51 @@ one element xedown does not render at all (below) and one where the attribute
 would do nothing.
 
 On the parser side, over the same 35 documents, divergences from cmark-gfm
-fell from **3195 to 619**. The number of documents carrying at least one fell
+fell from **3195 to 620** (alerts, below, are counted among them). The number of documents carrying at least one fell
 only from 35 to 33, and that is the honest shape of it: almost every README
 has a badge image, and a blocked remote image is a deliberate difference that
 will never go away.
 
 ## Differences by design
+
+### Front matter folds into one line
+
+**What you see:** a YAML block between `---` lines at the very top of a file
+is shown as a closed *Front matter* line that opens to its fields. GitHub
+shows the same block as an open table. *Preferences → Front matter* changes
+it: **Show the fields** is closest to GitHub, and **Hide it** leaves nothing
+of the block in the preview, a printout or an exported file.
+
+**Why:** front matter is metadata for a site generator, not part of what the
+document says, so it is kept out of the way until asked for. No YAML parser
+is bundled: flat `key: value` lines become a two-column list, with one pair
+of surrounding quotes taken off a value, and any other shape — a list, a
+nested map, a comment — is shown exactly as written, in a code block.
+
+**What is not front matter:** a `---` anywhere but the first line, a block
+that never closes, a block with no `key:` line in it at all, which is a
+rule and a setext heading and renders as one, and a block that does not
+read as YAML: one that opens on anything but a `key:` line (a `# Heading`
+is a heading, not a comment, there), or that has a line of prose in it. A
+rule above a heading and a paragraph mentioning `Status: draft` stays
+Markdown. cmark-gfm has no notion of front matter either, so the audit does
+not measure any of this.
+
+### Alerts are measured against GitHub's documentation, not cmark-gfm
+
+**What you see:** `> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]` and
+`[!CAUTION]` render as callouts: a bar in the kind's colour, an icon and a
+title naming the kind, as on GitHub. The marker is matched without regard to
+case and must be the whole first line of the quote. Anything else — an
+unknown kind, text after the marker on its line, a marker with nothing under
+it — stays an ordinary quotation.
+
+**Why it shows up as a difference:** cmark-gfm does not implement alerts;
+GitHub adds them after it parses. So the audit reports alerts as
+divergences — the corpus has three, all in one document — even though xedown
+draws what GitHub draws. The rules followed are the ones GitHub documents,
+including that alerts "cannot be nested within other elements": an alert
+inside a list item or another quote stays a quotation, on GitHub and here.
 
 ### A bare URL or email address is not turned into a link
 
@@ -150,6 +190,20 @@ They did not.
 
 ## Known limitations
 
+### A repeated heading's id ends in `_1`, not `-1`
+
+**What you see:** heading ids are GitHub's — lowercased, punctuation
+removed, each space a hyphen, accents and non-Latin letters kept — so a
+table of contents written for GitHub lands in the preview. The one
+difference is the second heading with the same text: GitHub calls it
+`#setup-1`, xedown `#setup_1`.
+
+**Why:** the numbering belongs to the vendored table-of-contents extension,
+which xedown configures (`slugify`) but does not replace.
+
+**What to do about it:** link to a repeated heading by an explicit anchor
+(`<a name="setup-linux"></a>`) instead of by its number.
+
 These are differences xedown would rather not have. Each is knowingly shipped,
 with the reason.
 
@@ -197,27 +251,6 @@ content parses correctly.
 
 **What to do about it:** add `markdown="1"` to the opening tag. Nothing on
 GitHub is harmed by it; the attribute never reaches the rendered page.
-
-### Two blockquotes separated by a blank line merge into one
-
-**What you see:**
-
-```markdown
-> one
-
-> two
-```
-
-GitHub draws two quotations. xedown draws one, containing two paragraphs.
-
-**Why:** the vendored blockquote processor reuses a preceding `blockquote`
-sibling rather than starting a new one. It has nothing to do with list
-indentation, though it was found while measuring that.
-
-**What it costs:** the boundary between two quotations, twice in the corpus.
-Both quotations are present and readable; what is lost is that they were
-separate. Separate them with something that is not a blank line — a paragraph,
-a rule — if the distinction matters.
 
 ### A nested list inside a blockquote is flattened
 

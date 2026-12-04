@@ -1,4 +1,5 @@
-"""xedown's own Markdown extensions: task lists, strikethrough, lists that
+"""xedown's own Markdown extensions: task lists, strikethrough, GitHub alerts,
+front matter, lists that
 interrupt a paragraph, and a handful of CommonMark-conformance overrides
 (heading hashes need a following space; ordered-list markers may end in
 `)` as well as `.`; fenced code accepts an indented fence and a real info
@@ -11,14 +12,144 @@ the vendored Markdown module, which only exists on sys.path once `vendoring` has
 placed it there.
 """
 
+import bisect
 import importlib
 import re
-from xml.etree.ElementTree import Element
+import unicodedata
+from collections import namedtuple
+from xml.etree.ElementTree import Element, SubElement
+
+# The zero-based buffer line a top-level block starts on, read by the page to
+# keep the reader's place across a mode switch. Inert: no URI, no scripting
+# surface, and the sanitizer filters its value to digits.
+SOURCE_LINE_ATTRIBUTE = "data-source-line"
 
 # Matches a leading task marker only at the very start of a list item's text.
 _TASK_MARKER = re.compile(r"^\[([ xX])\]\s+")
 
 _STRIKETHROUGH_PATTERN = r"(~{2})(.+?)~{2}"
+
+# GitHub's five alert kinds, in GitHub's order: (class suffix, title). The
+# only source of an alert's class and title -- neither is ever read from the
+# document, which only selects a row.
+ALERT_KINDS = (
+    ("note", "Note"),
+    ("tip", "Tip"),
+    ("important", "Important"),
+    ("warning", "Warning"),
+    ("caution", "Caution"),
+)
+_ALERT_TITLES = dict(ALERT_KINDS)
+
+# The marker is the whole first line of the quote: `[!NOTE] text` is an
+# ordinary quote on GitHub too. Trailing spaces and tabs are allowed (two of
+# them are also a hard break, which goes with the line).
+_ALERT_MARKER = re.compile(
+    r"\A\[!(" + "|".join(kind for kind, _ in ALERT_KINDS) + r")\][ \t]*(?:\n|\Z)",
+    re.IGNORECASE,
+)
+
+# YAML front matter. `end` is the index of the first line after the closing
+# fence; `fields` is a list of (key, value) when every line is a plain
+# `key: value`, else None; `raw` is the text between the fences.
+FrontMatter = namedtuple("FrontMatter", "end fields raw")
+
+FRONT_MATTER_CLASS = "front-matter"
+
+# The `front_matter` setting's three values: one closed line, the fields
+# shown open, or nothing at all. Hidden still takes the block off the top,
+# so it never reads as rules and a paragraph either.
+FRONT_MATTER_FOLDED = "folded"
+FRONT_MATTER_SHOWN = "shown"
+FRONT_MATTER_HIDDEN = "hidden"
+FRONT_MATTER_SUMMARY = "Front matter"
+
+_FRONT_MATTER_OPEN = "---"
+_FRONT_MATTER_CLOSE = ("---", "...")
+# A flat mapping entry: a plain key, a colon, then a space or the line's end
+# (`a:b` is a YAML scalar, not a field). An indented line, a list item or a
+# comment does not match, and sends the whole block to the raw fallback.
+_FRONT_MATTER_FIELD = re.compile(
+    r"([A-Za-z0-9_][A-Za-z0-9_.-]*)[ \t]*:(?:[ \t]+(.*?))?[ \t]*"
+)
+# What a line of a block that is not all flat fields may look like and still
+# be read as YAML: a mapping entry with any key (`Last updated: 2024`), an
+# indented line (nesting, a continuation, a block scalar), a list item, or a
+# comment. A line of prose matches none of them. A comment may not come
+# first, because `# Intro` is also a heading.
+_YAML_ENTRY = re.compile(r"[^\s#:-][^:]*:(?:[ \t].*)?")
+_YAML_OTHER = re.compile(r"[ \t].*|-(?:[ \t].*)?|#(?:[ \t].*)?")
+
+
+def _unquote(value):
+    if len(value) >= 2 and value[0] == value[-1] and value[0] in "\"'":
+        return value[1:-1]
+    return value
+
+
+def parse_front_matter(lines):
+    """The front matter at the top of `lines`, or None.
+
+    It opens on line 1 with exactly `---` and closes with `---` or `...`.
+    No YAML library: a block whose lines are all flat `key: value` pairs
+    yields its fields, and any other shape keeps only its raw text, so it
+    can be shown exactly as written -- but only when every line of it is
+    YAML-shaped and it opens on a mapping entry, so a rule above a heading
+    and a paragraph that happens to contain `Status: draft` stays Markdown.
+    A block with no field-shaped line at all is not taken -- `---`, a line
+    of text, `---` is a rule and a setext heading. An empty block is front
+    matter with nothing to show.
+    """
+    if not lines or lines[0].rstrip() != _FRONT_MATTER_OPEN:
+        return None
+    close = next(
+        (
+            index
+            for index in range(1, len(lines))
+            if lines[index].rstrip() in _FRONT_MATTER_CLOSE
+        ),
+        None,
+    )
+    if close is None:
+        return None
+    body = lines[1:close]
+    content = [line for line in body if line.strip()]
+    if not content:
+        return FrontMatter(close + 1, [], "")
+    matches = [_FRONT_MATTER_FIELD.fullmatch(line) for line in content]
+    if not any(matches):
+        return None
+    raw = "\n".join(body).strip("\n")
+    if not all(matches):
+        if not _YAML_ENTRY.fullmatch(content[0].rstrip()) or not all(
+            _YAML_ENTRY.fullmatch(line.rstrip()) or _YAML_OTHER.fullmatch(line)
+            for line in content[1:]
+        ):
+            return None
+        return FrontMatter(close + 1, None, raw)
+    fields = [(m.group(1), _unquote(m.group(2) or "")) for m in matches]
+    return FrontMatter(close + 1, fields, raw)
+
+
+def github_slug(value, separator="-"):
+    """A heading's id as GitHub makes it, so `#links` written for GitHub land.
+
+    Lowercased; every character that is not a letter, a number, a combining
+    mark, `-`, `_` or a space removed; then each space replaced, one for
+    one. Nothing is collapsed or folded: `Calendar & Contacts` is
+    `calendar--contacts` and `Café` keeps its accent, where the vendored
+    `toc.slugify` gives `calendar-contacts` and `cafe`, and a table of
+    contents written for GitHub went nowhere. Passed to `toc` through its
+    own `slugify` setting (`renderer._EXTENSION_CONFIGS`); duplicates are
+    still numbered by `toc`, as `_1`, where GitHub writes `-1`.
+    """
+    kept = "".join(
+        char
+        for char in value.lower()
+        if char in "-_ " or unicodedata.category(char)[0] in "LNM"
+    )
+    return kept.replace(" ", separator)
+
 
 # Mirrors `markdown.extensions.toc.IDCOUNT_RE` exactly. Duplicated rather
 # than imported because this helper is pure -- it must be importable and
@@ -450,8 +581,52 @@ def _handle_fence_attrs(attrs):
     return id_value, classes
 
 
-def make_extensions(markdown_module):
-    """Return xedown's extension instances, bound to `markdown_module`."""
+class SourceLineIndex:
+    """Where each non-blank source line sits, for finding a block's start.
+
+    Python-Markdown keeps no line numbers: by the time a block reaches a
+    block processor it is bare text, and the preprocessors have already
+    collapsed fences and raw HTML into one-line placeholders. So a block's
+    line is recovered by looking its first line up in the source, at or after
+    where the previous block was found. Lookups only move forward, which is
+    what keeps three identical paragraphs on three different lines.
+
+    Lines inside a fenced code block are left out of the index, so a later
+    `## Usage` heading can never be matched to the same text quoted inside a
+    code sample above it. Comparison is on stripped text, because the list
+    re-indentation pass moves leading whitespace and nothing else.
+    """
+
+    def __init__(self, lines, fence_spans):
+        inside = set()
+        for start, end in fence_spans:
+            inside.update(range(start, end + 1))
+        self._positions = {}
+        for number, line in enumerate(lines):
+            key = line.strip()
+            if key and number not in inside:
+                self._positions.setdefault(key, []).append(number)
+
+    def find(self, text, cursor):
+        """The first line at or after `cursor` whose stripped text is `text`."""
+        positions = self._positions.get(text.strip())
+        if not positions:
+            return None
+        at = bisect.bisect_left(positions, cursor)
+        return positions[at] if at < len(positions) else None
+
+
+def make_extensions(
+    markdown_module, source_lines=True, front_matter=FRONT_MATTER_FOLDED
+):
+    """Return xedown's extension instances, bound to `markdown_module`.
+
+    `front_matter` is one of the `FRONT_MATTER_*` values.
+
+    `source_lines` stamps each top-level block with the buffer line it starts
+    on (`SOURCE_LINE_ATTRIBUTE`). It is on for every real render; turning it
+    off exists so a test can show the tags change nothing else.
+    """
     Extension = markdown_module.extensions.Extension
     Treeprocessor = markdown_module.treeprocessors.Treeprocessor
     BlockProcessor = markdown_module.blockprocessors.BlockProcessor
@@ -461,6 +636,8 @@ def make_extensions(markdown_module):
         markdown_module.inlinepatterns.SubstituteTagInlineProcessor
     )
     HashHeaderProcessor = markdown_module.blockprocessors.HashHeaderProcessor
+    AtomicString = markdown_module.util.AtomicString
+    BlockQuoteProcessor = markdown_module.blockprocessors.BlockQuoteProcessor
     code_escape = markdown_module.util.code_escape
     escape_attrib_html = markdown_module.serializers._escape_attrib_html
     # Not yet an attribute of the `extensions` package: `make_extensions`
@@ -477,6 +654,147 @@ def make_extensions(markdown_module):
     get_attrs_and_remainder = importlib.import_module(
         f"{markdown_module.__name__}.extensions.attr_list"
     ).get_attrs_and_remainder
+    placeholder_re = markdown_module.util.HTML_PLACEHOLDER_RE
+
+    class SourceLineTracker:
+        """One document's worth of line bookkeeping, shared by the passes
+        below. `reset` runs at the start of every `convert`, from the
+        preprocessor that captures the lines, so a reused `Markdown`
+        instance cannot carry one document's cursor into the next.
+        """
+
+        def __init__(self):
+            self.reset([])
+
+        def reset(self, lines):
+            self.lines = lines
+            self.fence_spans = []
+            self.fence_ends = {}
+            self._index = None
+            self._cursor = 0
+            self._pending = None
+
+        def add_fence(self, placeholder, start, end):
+            self.fence_spans.append((start, end))
+            self.fence_ends[placeholder] = end
+
+        def observe(self, root, block):
+            """Note which line `block` starts on, before a processor takes it.
+
+            Whatever the processors append to `root` from here until the next
+            call was made from this block, so `flush` gives it this line.
+
+            A blank block changes nothing. It never produces an element, and
+            it is often not the next block at all but a fragment a processor
+            parses part-way through its own run -- `BlockQuoteProcessor`
+            hands the root the (empty) text before its `>` -- so treating it
+            as a new block would rob the block in progress of its line.
+            """
+            if not block.strip():
+                return
+            self.flush(root)
+            self._pending = (self._line_of(block), len(root))
+
+        def flush(self, root):
+            if self._pending is None:
+                return
+            line, first_new = self._pending
+            self._pending = None
+            if line is None:
+                return
+            for element in list(root)[first_new:]:
+                if element.get(SOURCE_LINE_ATTRIBUTE) is None and not (
+                    self._is_placeholder_paragraph(element)
+                ):
+                    element.set(SOURCE_LINE_ATTRIBUTE, str(line))
+                    # Only now is the line spent. A block can be looked up
+                    # twice -- `EmptyBlockProcessor` re-queues one without its
+                    # leading newline, and `ListInterruptProcessor` re-parses
+                    # the top half of one -- and the second lookup has to
+                    # find the same line again.
+                    self._cursor = max(self._cursor, line + 1)
+
+        def _line_of(self, block):
+            first = next((line for line in block.split("\n") if line.strip()), None)
+            if first is None:
+                return None
+            if placeholder_re.search(first):
+                # A fence tags its own <pre>; a raw HTML block stays untagged.
+                end = self.fence_ends.get(first.strip())
+                if end is not None:
+                    self._cursor = max(self._cursor, end + 1)
+                return None
+            if self._index is None:
+                # Built on first use: every fence is known by then, since the
+                # block parser only starts after the preprocessors finish.
+                self._index = SourceLineIndex(self.lines, self.fence_spans)
+            return self._index.find(first, self._cursor)
+
+        @staticmethod
+        def _is_placeholder_paragraph(element):
+            # RawHtmlPostprocessor finds a stashed block by the literal
+            # `<p>PLACEHOLDER</p>`; an attribute on that <p> would hide it and
+            # leave the raw HTML nested inside a paragraph.
+            return (
+                element.tag == "p"
+                and len(element) == 0
+                and placeholder_re.fullmatch((element.text or "").strip()) is not None
+            )
+
+    tracker = SourceLineTracker() if source_lines else None
+
+    class SourceLineCapturePreprocessor(Preprocessor):
+        """Keep the document's lines as the block parser will count them.
+
+        Priority 29 is directly below `normalize_whitespace` (30): line
+        endings are unified and tabs expanded, exactly as a block's text will
+        be, and nothing has been stashed yet, so line N is still the
+        buffer's line N.
+        """
+
+        def run(self, lines):
+            tracker.reset(list(lines))
+            return lines
+
+    class SourceLineObserver(BlockProcessor):
+        """Watches each top-level block go past and never claims one.
+
+        Registered above every real block processor, so `parseBlocks` asks
+        it first on every pass -- including the nested passes a processor
+        such as `ListInterruptProcessor` starts on the root. Returning False
+        from `test` hands the block straight on to the real processors, so
+        the vendored parse loop runs unmodified.
+        """
+
+        def test(self, parent, block):
+            if parent is self.parser.root:
+                tracker.observe(parent, block)
+            return False
+
+        def run(self, parent, blocks):  # pragma: no cover - test is always False
+            return False
+
+    class SourceLineFlushTreeprocessor(Treeprocessor):
+        """Tag what the last top-level block produced.
+
+        Runs before every other treeprocessor (footnotes is 50), so the
+        footnote list it appends is never mistaken for document content.
+        """
+
+        def run(self, root):
+            tracker.flush(root)
+
+    class SourceLineExtension(Extension):
+        def extendMarkdown(self, md):
+            md.preprocessors.register(
+                SourceLineCapturePreprocessor(md), "xedown_source_lines", 29
+            )
+            md.parser.blockprocessors.register(
+                SourceLineObserver(md.parser), "xedown_source_line_observer", 1000
+            )
+            md.treeprocessors.register(
+                SourceLineFlushTreeprocessor(md), "xedown_source_line_flush", 100
+            )
 
     class TaskListTreeprocessor(Treeprocessor):
         def run(self, root):
@@ -516,6 +834,110 @@ def make_extensions(markdown_module):
             if name not in names:
                 names.append(name)
             element.set("class", " ".join(names))
+
+    class AlertTreeprocessor(Treeprocessor):
+        """`> [!NOTE]` and its siblings become GitHub's callout markup.
+
+        Runs above `inline` (20), so the first paragraph's text is still the
+        raw source and an escaped `\\[!NOTE]` still reads as escaped. Only a
+        quote that is a direct child of the document converts: GitHub says
+        alerts "cannot be nested within other elements". The quote element
+        is changed in place rather than replaced, so its `data-source-line`
+        stays on it.
+        """
+
+        def run(self, root):
+            for element in root:
+                if element.tag == "blockquote":
+                    self._convert(element)
+
+        @staticmethod
+        def _convert(quote):
+            first = quote[0] if len(quote) else None
+            if first is None or first.tag != "p" or not first.text:
+                return
+            match = _ALERT_MARKER.match(first.text)
+            if match is None:
+                return
+            remainder = first.text[match.end() :]
+            body_left = remainder.strip() or len(first) or len(quote) > 1
+            if not body_left:
+                return
+            kind = match.group(1).lower()
+            if remainder.strip() or len(first):
+                first.text = remainder
+            else:
+                quote.remove(first)
+            quote.tag = "div"
+            quote.set("class", f"markdown-alert markdown-alert-{kind}")
+            title = Element("p")
+            title.set("class", "markdown-alert-title")
+            title.text = _ALERT_TITLES[kind]
+            quote.insert(0, title)
+
+    class AlertExtension(Extension):
+        def extendMarkdown(self, md):
+            md.treeprocessors.register(AlertTreeprocessor(md), "xedown_alerts", 30)
+
+    class FrontMatterPreprocessor(Preprocessor):
+        """Take the front matter off the top, leaving blank lines behind.
+
+        Blank lines rather than nothing, so every line after it keeps its
+        own number for the source-line tags. Runs after whitespace
+        normalisation (30) and before the source-line capture (29).
+        """
+
+        def run(self, lines):
+            self.md.xedown_front_matter = None
+            found = parse_front_matter(lines)
+            if found is None:
+                return lines
+            self.md.xedown_front_matter = found
+            return [""] * found.end + lines[found.end :]
+
+    class FrontMatterTreeprocessor(Treeprocessor):
+        """Put what the preprocessor took off back, as a closed `<details>`.
+
+        Its text is atomic: a value is shown as written, never parsed as
+        Markdown. Runs after the source-line flush (100), so it carries its
+        own line, 0.
+        """
+
+        def run(self, root):
+            found = getattr(self.md, "xedown_front_matter", None)
+            if found is None or (found.fields == [] and not found.raw):
+                return
+            if front_matter == FRONT_MATTER_HIDDEN:
+                return
+            wrapper = Element("div")
+            wrapper.set("class", FRONT_MATTER_CLASS)
+            if tracker is not None:
+                wrapper.set(SOURCE_LINE_ATTRIBUTE, "0")
+            details = SubElement(wrapper, "details")
+            if front_matter == FRONT_MATTER_SHOWN:
+                details.set("open", "open")
+            summary = SubElement(details, "summary")
+            summary.text = AtomicString(FRONT_MATTER_SUMMARY)
+            if found.fields is not None:
+                body = SubElement(SubElement(details, "table"), "tbody")
+                for key, value in found.fields:
+                    row = SubElement(body, "tr")
+                    SubElement(row, "th").text = AtomicString(key)
+                    SubElement(row, "td").text = AtomicString(value)
+            else:
+                code = SubElement(SubElement(details, "pre"), "code")
+                code.set("class", "language-yaml")
+                code.text = AtomicString(found.raw)
+            root.insert(0, wrapper)
+
+    class FrontMatterExtension(Extension):
+        def extendMarkdown(self, md):
+            md.preprocessors.register(
+                FrontMatterPreprocessor(md), "xedown_front_matter", 29.5
+            )
+            md.treeprocessors.register(
+                FrontMatterTreeprocessor(md), "xedown_front_matter", 99
+            )
 
     class TaskListExtension(Extension):
         def extendMarkdown(self, md):
@@ -557,6 +979,28 @@ def make_extensions(markdown_module):
             # place and it sits exactly where `hashheader` sat.
             md.parser.blockprocessors.register(
                 SpacedHashHeaderProcessor(md.parser), "hashheader", 70
+            )
+
+    class SeparateBlockQuoteProcessor(BlockQuoteProcessor):
+        """A blank line ends a quote, as in CommonMark.
+
+        The vendored processor continues a quote that is the previous
+        sibling, so `> one` and `> two` with a blank line between drew one
+        quotation. That is also how GitHub writes consecutive alerts, so only
+        the first of them converted. Its `run` asks `lastChild` for exactly
+        that sibling and nothing else; answering "none" makes every quote
+        block start its own quotation, without copying `run` here. A quote's
+        own empty `>` lines are not blank, so they still hold it together.
+        """
+
+        def lastChild(self, parent):
+            return None
+
+    class BlockQuoteOverrideExtension(Extension):
+        def extendMarkdown(self, md):
+            # Same name and priority: swapped in place, as for `hashheader`.
+            md.parser.blockprocessors.register(
+                SeparateBlockQuoteProcessor(md.parser), "quote", 20
             )
 
     class ParenOListProcessor(SaneOListProcessor):
@@ -659,6 +1103,11 @@ def make_extensions(markdown_module):
         def run(self, lines):
             text = "\n".join(lines)
             index = 0
+            # Line bookkeeping for the source-line tags: `known_pos` is a
+            # position in the *current* text whose line is `known_line`, and
+            # `shift` is how many lines earlier replacements removed, so
+            # `known_line + shift` is a buffer line.
+            known_pos = known_line = shift = 0
             while True:
                 m = _FENCED_BLOCK_RE.search(text, index)
                 if m is None:
@@ -685,9 +1134,21 @@ def make_extensions(markdown_module):
                 class_attr = (
                     f' class="language-{escape_attrib_html(lang)}"' if lang else ""
                 )
-                html = f"<pre{id_attr}><code{class_attr}>{code}</code></pre>"
+                line_attr = ""
+                if tracker is not None:
+                    known_line += text.count("\n", known_pos, m.start())
+                    known_pos = m.start()
+                    start = known_line + shift
+                    spanned = m.group(0).count("\n")
+                    line_attr = f' {SOURCE_LINE_ATTRIBUTE}="{start}"'
+                html = f"<pre{id_attr}{line_attr}><code{class_attr}>{code}</code></pre>"
                 placeholder = self.md.htmlStash.store(html)
                 text = f"{text[:m.start()]}\n{placeholder}\n{text[m.end():]}"
+                if tracker is not None:
+                    tracker.add_fence(placeholder, start, start + spanned)
+                    # The fence's `spanned` line breaks became the two around
+                    # the placeholder; `known_pos` is still at its start.
+                    shift += spanned - 2
                 # Continue from after the replaced text, same as the
                 # vendored preprocessor -- an index inside the old match
                 # would loop.
@@ -788,14 +1249,20 @@ def make_extensions(markdown_module):
             run._xedown_fast_toc = True
             processor.run = run
 
-    return [
+    extensions = [
         TaskListExtension(),
+        AlertExtension(),
+        FrontMatterExtension(),
         StrikethroughExtension(),
         BackslashBreakExtension(),
         HashHeaderOverrideExtension(),
+        BlockQuoteOverrideExtension(),
         ParenOListExtension(),
         FencedCodeOverrideExtension(),
         ListIndentationExtension(),
         ListInterruptExtension(),
         FastTocExtension(),
     ]
+    if tracker is not None:
+        extensions.append(SourceLineExtension())
+    return extensions

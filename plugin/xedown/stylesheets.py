@@ -18,6 +18,8 @@ import sys
 from . import errors, settings, themes, vendoring
 
 BASE_STYLESHEET = "preview.css"
+# Paper. Entirely inside `@media print`, so it changes nothing on screen.
+PRINT_STYLESHEET = "print.css"
 
 
 def assemble_css(identifier, dark=False):
@@ -233,14 +235,15 @@ def metrics_css(style):
 def assemble(style=None, dark=False):
     """`(css, effective_identifier)` — the complete stylesheet a page receives.
 
-    Five layers: syntax, base, theme, metrics, user. Metrics sit after the
-    theme so the user's explicit width and size beat anything a theme
-    declares; the user's own stylesheet is last so it can override every one
-    of them.
+    Six layers: syntax, base, theme, metrics, print, user. Metrics sit after
+    the theme so the user's explicit width and size beat anything a theme
+    declares; print sits after metrics so paper gets a size in points rather
+    than the screen's pixels; the user's own stylesheet is last so it can
+    override every one of them, on paper too.
     """
     style = style if style is not None else PreviewStyle()
     theme_css, effective = assemble_css(style.theme, dark=dark)
-    layers = [theme_css, metrics_css(style)]
+    layers = [theme_css, metrics_css(style), vendoring.read_resource(PRINT_STYLESHEET)]
     if style.user.css:
         layers.append(style.user.css)
     return "\n".join(layers), effective

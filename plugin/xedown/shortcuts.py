@@ -1,4 +1,4 @@
-"""xedown's four accelerators, and what a key press in the preview means.
+"""xedown's menu accelerators, and what a key press in the preview means.
 
 Pure logic — no GTK imports belong in this module. `__init__.py` translates a
 `GdkEventKey` into the primitives `route_key` takes, and builds its action
@@ -12,8 +12,19 @@ import re
 TOGGLE = "XedownToggleAction"
 PREVIEW_MODE = "XedownPreviewModeAction"
 MARKDOWN_MODE = "XedownMarkdownModeAction"
+SPLIT_MODE = "XedownSplitModeAction"
 REFRESH = "XedownRefreshAction"
 SETTINGS = "XedownSettingsAction"
+PRINT = "XedownPrintAction"
+EXPORT_PDF = "XedownExportPdfAction"
+EXPORT_HTML = "XedownExportHtmlAction"
+OUTLINE = "XedownOutlineAction"
+
+# Where an action's menu item goes. The View menu holds what changes the
+# view; printing and exporting sit in the File menu, in the slot xed leaves
+# directly above its own Print Preview and Print.
+VIEW_MENU = "/MenuBar/ViewMenu/ViewOps_1"
+FILE_MENU = "/MenuBar/FileMenu/FileOps_5"
 
 
 class Action:
@@ -38,9 +49,17 @@ class Action:
     """
 
     def __init__(
-        self, name, label, accelerator, tooltip, aliases=(), requires_markdown=True
+        self,
+        name,
+        label,
+        accelerator,
+        tooltip,
+        aliases=(),
+        requires_markdown=True,
+        menu_path=VIEW_MENU,
     ):
         self.name = name
+        self.menu_path = menu_path
         self.label = label
         self.accelerator = accelerator
         self.tooltip = tooltip
@@ -79,10 +98,25 @@ ACTIONS = (
         aliases=("<Ctrl><Shift>at",),
     ),
     Action(
+        SPLIT_MODE,
+        "_Side by Side",
+        "<Ctrl><Shift>3",
+        "Show the Markdown source and the preview side by side",
+        # See Action's docstring: this is the shifted-symbol spelling that
+        # actually reaches GTK when Shift+3 produces "#".
+        aliases=("<Ctrl><Shift>numbersign",),
+    ),
+    Action(
         REFRESH,
         "_Refresh Preview",
         "<Ctrl><Shift>R",
         "Re-render the preview from the document as it is now",
+    ),
+    Action(
+        OUTLINE,
+        "_Outline…",
+        "<Ctrl><Shift>O",
+        "Jump to one of the document's headings",
     ),
     Action(
         SETTINGS,
@@ -94,6 +128,30 @@ ACTIONS = (
         "Change how xedown previews Markdown",
         requires_markdown=False,
     ),
+    # No accelerators: Ctrl+P is xed's Print, and reaches the rendered
+    # print through the key hook only while the preview is what the reader
+    # is looking at (see `route_key`), exactly as Ctrl+F reaches search.
+    Action(
+        PRINT,
+        "Print Rendered Mar_kdown…",
+        None,
+        "Print the document as the preview shows it",
+        menu_path=FILE_MENU,
+    ),
+    Action(
+        EXPORT_PDF,
+        "Export as P_DF…",
+        None,
+        "Save the rendered document as a PDF",
+        menu_path=FILE_MENU,
+    ),
+    Action(
+        EXPORT_HTML,
+        "Export as _HTML…",
+        None,
+        "Save the rendered document as one self-contained web page",
+        menu_path=FILE_MENU,
+    ),
 )
 
 
@@ -104,6 +162,11 @@ class KeyAction(enum.Enum):
     SELECT_ALL = "select-all"
     FIND = "find"
     CLOSE_SEARCH = "close-search"
+    DISMISS = "dismiss"
+    ZOOM_IN = "zoom-in"
+    ZOOM_OUT = "zoom-out"
+    ZOOM_RESET = "zoom-reset"
+    PRINT = "print"
 
 
 # Copy's legacy alias, consulted only while the preview is showing. GDK names
@@ -112,10 +175,32 @@ class KeyAction(enum.Enum):
 COPY_KEYS = ("c", "insert")
 SELECT_ALL_KEYS = ("a",)
 FIND_KEYS = ("f",)
-HANDLED_KEYS = frozenset(COPY_KEYS + SELECT_ALL_KEYS + FIND_KEYS)
+PRINT_KEYS = ("p",)
+# The browser convention, keypad included. Lowercased GDK names: `equal` is
+# the unshifted "=" key, `plus` is "+" wherever the layout puts it.
+ZOOM_KEYS = {
+    "equal": KeyAction.ZOOM_IN,
+    "plus": KeyAction.ZOOM_IN,
+    "kp_add": KeyAction.ZOOM_IN,
+    "minus": KeyAction.ZOOM_OUT,
+    "kp_subtract": KeyAction.ZOOM_OUT,
+    "0": KeyAction.ZOOM_RESET,
+    "kp_0": KeyAction.ZOOM_RESET,
+}
+# Zoom keys that a layout may only produce with Shift: "+" is Shift+= on a
+# US keyboard, "=" is Shift+0 on a German one, and every digit, 0 included,
+# needs Shift on AZERTY. Ctrl+Shift is accepted for these three and nothing
+# else. None of them is stolen on a layout that types it unshifted: there
+# Shift turns the key into a different symbol ("+", ")", "="), and the
+# name that arrives is that symbol's, not this one.
+SHIFTED_ZOOM_KEYS = frozenset({"plus", "equal", "0"})
+HANDLED_KEYS = frozenset(
+    COPY_KEYS + SELECT_ALL_KEYS + FIND_KEYS + PRINT_KEYS + tuple(ZOOM_KEYS)
+)
 
 # The one key xedown answers for with no modifier, and only while the preview
-# is showing AND its own search bar is open -- a state the user asked for.
+# is showing AND its own search bar is open, or the page is showing something
+# over itself -- states the user asked for.
 # `__init__.py` short-circuits on this set, so a key added here is one xedown
 # starts inspecting on every unmodified press.
 CLOSE_KEYS = ("escape",)
@@ -131,6 +216,8 @@ def route_key(
     focus_in_preview_search=False,
     search_open=False,
     no_modifier=False,
+    control_shift=False,
+    overlay_open=False,
 ):
     """What this key press means, or None to leave it to the host.
 
@@ -147,17 +234,38 @@ def route_key(
     `focus_is_editable`, and it is what tells "our entry" apart from xed's
     find bar. `search_open` is the bar being visible in the tab being looked
     at.
+
+    `control_shift` is Ctrl and Shift held together and nothing else; the
+    only keys it can ever route are `SHIFTED_ZOOM_KEYS`.
+
+    `overlay_open` is the page showing something over itself -- a footnote's
+    preview, an image full size -- which Escape closes before anything
+    else: xed takes Escape before the page could see it.
     """
     if no_modifier:
         # The only unmodified key xedown ever answers for, and only in the one
         # state where the host has nothing better to do with it.
         if key_name not in CLOSE_KEYS:
             return None
-        if not previewing or not search_open:
+        if not previewing:
+            return None
+        if overlay_open and not focus_is_editable:
+            return KeyAction.DISMISS
+        if not search_open:
             return None
         if focus_is_editable and not focus_in_preview_search:
             return None
         return KeyAction.CLOSE_SEARCH
+    if key_name in ZOOM_KEYS and (
+        control_only or (control_shift and key_name in SHIFTED_ZOOM_KEYS)
+    ):
+        # Like Find, still ours from xedown's own search entry -- a
+        # browser's find bar does not stop Ctrl+= zooming either.
+        if not previewing:
+            return None
+        if focus_is_editable and not focus_in_preview_search:
+            return None
+        return ZOOM_KEYS[key_name]
     if not control_only:
         return None
     if key_name in FIND_KEYS:
@@ -172,6 +280,10 @@ def route_key(
         action = KeyAction.COPY
     elif key_name in SELECT_ALL_KEYS:
         action = KeyAction.SELECT_ALL
+    elif key_name in PRINT_KEYS:
+        # Print what the reader is looking at: the rendered page in Preview,
+        # xed's own source printout in Markdown mode.
+        action = KeyAction.PRINT
     else:
         return None
     if focus_is_editable or not previewing:

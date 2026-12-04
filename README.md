@@ -17,10 +17,12 @@ an HTML allowlist under a strict content security policy.
 
 ## Why xedown?
 
-- **Stay in xed.** Preview and source occupy the same tab and remember their
-  own scroll positions.
+- **Stay in xed.** Preview and source occupy the same tab, one at a time or
+  side by side, scrolling together. Switching between them keeps your place:
+  the other side opens at the same paragraph.
 - **Read comfortably.** Four responsive themes follow the desktop's light or
-  dark appearance, with adjustable width and text size.
+  dark appearance, with adjustable width and text size, and browser-style
+  zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
 - **Treat Markdown as untrusted.** Content is rebuilt through an HTML
   allowlist and displayed under a strict content security policy.
 - **Control remote-image privacy.** Web images are blocked by default and can
@@ -34,15 +36,15 @@ an HTML allowlist under a strict content security policy.
 On Linux Mint, open a terminal and run:
 
 ```bash
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.0.0/xedown-1.0.0.tar.gz
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.0.0/install.sh
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.0.0/uninstall.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.0/xedown-1.1.0.tar.gz
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.0/install.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.0/uninstall.sh
 chmod +x install.sh uninstall.sh
-./install.sh --from xedown-1.0.0.tar.gz
+./install.sh --from xedown-1.1.0.tar.gz
 ```
 
 This downloads the three files from the
-[v1.0.0 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.0.0)
+[v1.1.0 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.1.0)
 into the current directory and installs xedown.
 
 The installer checks the runtime before replacing an existing installation
@@ -76,11 +78,22 @@ between supported, expected, and unverified configurations.
 ## Highlights
 
 - Renders headings, emphasis, lists, task lists, tables, blockquotes,
-  footnotes, attribute lists, links, local images, inline code, and fenced code.
+  GitHub alerts (`> [!NOTE]` and the rest), footnotes, attribute lists, links,
+  local images, inline code, and fenced code. YAML front matter folds into one
+  line that opens to its fields (or, by preference, shows open or hides).
 - Bundles syntax highlighting for 31 common languages; unknown fences remain
   readable as styled plain code.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and
   optional case sensitivity.
+- Lists the document's headings in a filterable outline, and jumps to one in
+  either mode.
+- Reports links, images and `#anchors` that point at nothing on this machine,
+  and jumps to each one. Web addresses are never checked.
+- Takes you back after a jump with Alt+Left, previews a footnote when you
+  point at it, and opens a shrunk image full size.
+- Copies the selection or the whole document with its formatting, to paste
+  into an email, Google Docs or LibreOffice.
+- Optionally shows a word count and reading time.
 - Opens web links in the default browser, Markdown links in xed, and asks
   before handing potentially executable local files to the desktop.
 - Follows changes made by git, a terminal, another editor, or a coding agent
@@ -90,6 +103,9 @@ between supported, expected, and unverified configurations.
   documents while keeping code left-to-right.
 - Adds keyboard-accessible copy buttons to code blocks and shortcuts for mode
   switching and refresh.
+- Prints the rendered document, or exports it as a PDF or a single
+  self-contained web page that keeps your theme and follows the reader's
+  light or dark setting.
 
 <p align="center">
   <img src="docs/assets/preview-light.png" width="49%" alt="xedown Repository preview in the light desktop appearance">
@@ -125,16 +141,36 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Toggle Preview / Markdown | `Ctrl+Shift+M` |
 | Go to Preview | `Ctrl+Shift+1` |
 | Go to Markdown source | `Ctrl+Shift+2` |
+| Source and preview side by side | `Ctrl+Shift+3` |
 | Refresh Preview | `Ctrl+Shift+R` |
 | Find in the visible surface | `Ctrl+F` |
+| Jump to a heading | `Ctrl+Shift+O` |
+| Back to where you were before a jump (in the preview) | `Alt+Left`, or the mouse's back button |
+| Zoom the preview in / out | `Ctrl+=` (or `Ctrl++`) / `Ctrl+-`, or `Ctrl`+scroll |
+| Reset the preview zoom to 100% | `Ctrl+0` |
+| Print the rendered document (while the preview is showing) | `Ctrl+P` |
 
-The mode and refresh actions also appear in xed's *View* menu.
+The mode and refresh actions also appear in xed's *View* menu; printing and
+exporting are in its *File* menu, above xed's own *Print*.
 
 ## Important limitations
 
 - xedown supports selected GitHub-flavored Markdown behavior, not full GFM.
-- Preview and Markdown keep independent scroll positions; they are not
-  synchronized to corresponding source lines.
+- Keeping your place across a mode switch is matched block by block: inside
+  a long paragraph, list or table the position is estimated, and a block of
+  raw HTML is placed by the blocks around it. Side by side, the two panes
+  are kept in step the same way, so they agree at block boundaries and are
+  approximate within a block.
+- Printouts and PDFs have no page numbers or running headers.
+- A formatted copy is held by xed: once xed closes, it can be pasted only
+  if a clipboard manager kept it.
+- The broken-link report checks local files and in-page anchors only. A link
+  to a web page, or to an anchor inside another file, is never checked.
+- An exported web page carries local images inside it. An image from the web
+  is kept as its address only when remote images are allowed for that
+  document, and then whoever opens the file loads it from its host;
+  otherwise the file shows the same "not loaded" placeholder as the preview.
+  Links to other local files stay relative, as you wrote them.
 - Rendering runs on xed's main thread. Large-document guards reduce automatic
   work, but a requested render can still pause the editor.
 - Preview can follow a disk change while xed's source buffer waits for you to
@@ -157,7 +193,7 @@ See [Known issues](docs/known-issues.md),
 ### Is there a Markdown preview plugin for xed?
 
 Yes. xedown adds an in-tab Markdown preview to xed, the default text editor in
-Linux Mint. Use the **Preview | Markdown** bar or keyboard shortcuts to move
+Linux Mint. Use the **Preview | Markdown | Split** bar or keyboard shortcuts to move
 between the rendered document and its editable Markdown source.
 
 ### Can I preview Markdown in xed without opening a browser?

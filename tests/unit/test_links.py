@@ -290,3 +290,35 @@ def test_resolve_to_uri_splits_on_the_first_of_several_hash_characters(base):
     # characters -- is part of the fragment, verbatim.
     uri = resolve_to_uri("other.md#a#b", base)
     assert uri == "file://" + os.path.join(base, "other.md") + "#a#b"
+
+
+# --- A query string on a local reference ---
+#
+# `img.png?raw=true` is a common GitHub README idiom. A raw `?` starts the
+# query, as in a browser, so the file is `img.png`; a `%3F` that reached us
+# encoded is a literal character in the name, like `%23` for `#`.
+
+
+def test_resolve_to_path_drops_a_query(tmp_path):
+    from xedown.links import resolve_to_path
+
+    (tmp_path / "pic.png").write_bytes(b"")
+    expected = os.path.realpath(str(tmp_path / "pic.png"))
+    assert resolve_to_path("pic.png?raw=true", str(tmp_path)) == expected
+    assert resolve_to_path("./pic.png?", str(tmp_path)) == expected
+
+
+def test_an_encoded_question_mark_is_part_of_the_name(tmp_path):
+    from xedown.links import resolve_to_path
+
+    assert resolve_to_path("a%3Fb.png", str(tmp_path)).endswith("/a?b.png")
+
+
+def test_resolve_to_uri_drops_a_query_and_keeps_the_fragment(base):
+    uri = resolve_to_uri("other.md?x=1#sec", base)
+    assert uri == "file://" + os.path.join(base, "other.md") + "#sec"
+
+
+def test_a_question_mark_inside_the_fragment_is_the_fragment(base):
+    uri = resolve_to_uri("other.md#a?b", base)
+    assert uri == "file://" + os.path.join(base, "other.md") + "#a?b"
