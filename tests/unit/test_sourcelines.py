@@ -206,3 +206,13 @@ def test_every_real_document_renders_identically_without_its_tags(path, convert)
     ).convert(text)
     assert re.sub(r' data-source-line="[0-9]+"', "", tagged) == plain
     assert SOURCE_LINE_ATTRIBUTE in tagged
+
+
+def test_a_tab_the_fence_pass_did_not_claim_keeps_its_block_tagged():
+    # Front matter is blanked between the tab sentry pass (31) and the fence
+    # pass (25), so a fence line inside it pairs only in the first. The
+    # tabbed block after it is then not code to the fence pass: it must be
+    # tagged with its line exactly as if the sentry pass had never run.
+    html = render_fragment("---\nx: |\n  ```\n---\n\n\tindented\tcode\n\n```\nopen\n")
+    assert "\x1f" not in html
+    assert '<pre data-source-line="5"><code>indented    code\n</code></pre>' in html

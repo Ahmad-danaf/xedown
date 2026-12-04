@@ -502,6 +502,17 @@ def normalize_list_indentation(lines, tab_length=4):
 # anything, so one can never masquerade as a protected tab.
 _TAB_SENTRY = "\x1f"
 
+
+def _unsentry(line, tab_length):
+    """`line` as `normalize_whitespace` would have left it had no tab in it
+    been protected: each sentry back to a tab, the line expanded, and a line
+    of nothing but spaces emptied, as that pass empties one."""
+    if _TAB_SENTRY not in line:
+        return line
+    line = line.replace(_TAB_SENTRY, "\t").expandtabs(tab_length)
+    return "" if not line.strip(" ") else line
+
+
 # GFM takes only the first token of an info string as the language name. The
 # vendored `FENCED_BLOCK_RE` narrows that to a single *bare* word, so a comma,
 # space or brace anywhere in the info string fails the whole opening-fence
@@ -576,10 +587,15 @@ _FENCED_BLOCK_RE = re.compile(
     ((\{(?P<attrs>[^\n]*)\})|(?P<info>[^\n]*))        # {attrs}, or an info string
     \n                                                # newline (end of opening fence)
     (?P<code>.*?)(?<=\n)                              # the code block
-    [ ]{0,3}(?P=fence)[ ]*$                           # closing fence
+    [ ]{0,3}(?P=fence)[ \t]*$                         # closing fence
     """,
     re.MULTILINE | re.DOTALL | re.VERBOSE,
 )
+
+# A line that could open or close a fence on its own. `TabSentryPreprocessor`
+# leaves the tabs on such a line alone, so a sentry can never decide whether
+# a line closes a block.
+_FENCE_LINE_RE = re.compile(r"[ ]{0,3}(?:`{3,}|~{3,})[ \t]*$")
 
 
 def _handle_fence_attrs(attrs):
@@ -647,6 +663,8 @@ def make_extensions(
     off exists so a test can show the tags change nothing else.
     """
     Extension = markdown_module.extensions.Extension
+    STX = markdown_module.util.STX
+    ETX = markdown_module.util.ETX
     Treeprocessor = markdown_module.treeprocessors.Treeprocessor
     BlockProcessor = markdown_module.blockprocessors.BlockProcessor
     Preprocessor = markdown_module.preprocessors.Preprocessor
@@ -768,11 +786,14 @@ def make_extensions(
         Priority 29 is directly below `normalize_whitespace` (30): line
         endings are unified and tabs expanded, exactly as a block's text will
         be, and nothing has been stashed yet, so line N is still the
-        buffer's line N.
+        buffer's line N. A tab `TabSentryPreprocessor` protected is still a
+        sentry here; it is counted as the tab expansion it would have been,
+        which is what a block's text holds if the fence pass does not claim
+        the line (`TabSentryCleanupPreprocessor`).
         """
 
         def run(self, lines):
-            tracker.reset(list(lines))
+            tracker.reset([_unsentry(line, self.md.tab_length) for line in lines])
             return lines
 
     class SourceLineObserver(BlockProcessor):
@@ -1208,6 +1229,14 @@ def make_extensions(
             # fence it is re-protected with the rest, outside it is handled
             # as the prose tab it now is.
             text = text.replace(_TAB_SENTRY, "\t")
+            # Match fences on the text the fence pass will see, not the raw
+            # buffer: `normalize_whitespace` strips STX/ETX and unifies line
+            # endings before the fence pass runs, so this does the same
+            # (both are idempotent, so the later pass finds nothing left to
+            # do). Without it a CRLF closing fence, or one followed by a
+            # stray STX, pairs differently here than there.
+            text = text.replace(STX, "").replace(ETX, "")
+            text = text.replace("\r\n", "\n").replace("\r", "\n")
 
             def protect(match):
                 code = match.group("code")
@@ -1215,19 +1244,47 @@ def make_extensions(
                     return match.group(0)
                 start = match.start("code") - match.start()
                 end = match.end("code") - match.start()
-                return (
-                    match.group(0)[:start]
-                    + code.replace("\t", _TAB_SENTRY)
-                    + match.group(0)[end:]
+                # A fence-shaped line keeps its tabs: rewriting one would
+                # change whether the fence pass reads it as a closing
+                # fence, and the sentry must never change which blocks
+                # exist -- only what is inside them.
+                protected = "\n".join(
+                    (
+                        line
+                        if _FENCE_LINE_RE.match(line)
+                        else line.replace("\t", _TAB_SENTRY)
+                    )
+                    for line in code.split("\n")
                 )
+                return match.group(0)[:start] + protected + match.group(0)[end:]
 
             text = _FENCED_BLOCK_RE.sub(protect, text)
             return text.split("\n")
+
+    class TabSentryCleanupPreprocessor(Preprocessor):
+        """Turn any sentry the fence pass did not claim back into what
+        `normalize_whitespace` would have made of the tab it stands for.
+
+        Priority 24 is directly below the fence pass (25). By then every
+        sentry inside a block the fence pass found has been stashed with
+        its code, so one still in the text sits in a region the sentry
+        pass read as a fence and the fence pass did not -- front matter
+        blanked between the two is the case left after the sentry pass
+        normalises as `normalize_whitespace` does. Such a line gets its tab
+        back and is expanded exactly as it would have been, so a
+        disagreement renders as if the sentry pass had never run.
+        """
+
+        def run(self, lines):
+            return [_unsentry(line, self.md.tab_length) for line in lines]
 
     class TabSentryExtension(Extension):
         def extendMarkdown(self, md):
             md.preprocessors.register(
                 TabSentryPreprocessor(md), "xedown_tab_sentry", 31
+            )
+            md.preprocessors.register(
+                TabSentryCleanupPreprocessor(md), "xedown_tab_sentry_cleanup", 24
             )
 
     class ListIndentationPreprocessor(Preprocessor):

@@ -96,6 +96,51 @@ def test_a_fence_without_tabs_is_untouched_by_the_sentry_pass(convert):
     assert html == ('<pre><code class="language-text">plain block\n</code></pre>')
 
 
+# The sentry pass matches fences on the raw text; the fence pass matches
+# them after `normalize_whitespace` has unified line endings, stripped
+# STX/ETX and expanded tabs. Wherever the two would pair fences
+# differently, the sentry must change nothing the reader can see: the
+# blocks are the ones the fence pass finds without it, and no U+001F
+# reaches the page.
+_FENCE_PAIRING_CASES = {
+    "closing fence followed by a tab": (
+        "```\n\tcode\n```\t\nprose\twith tab\n\n```\nx\n```\n"
+    ),
+    "crlf line endings": ("```\r\na\tb\r\n```\r\nprose\tx\r\n\r\n```\r\nc\td\r\n```"),
+    "lone cr line endings": "```\ra\tb\r```\rprose\tx\r\r```\rc\td\r```\r",
+    "stx after a closing fence": ("```\na\tb\n```\x02\nprose\tx\n\n```\nc\td\n```\n"),
+    "etx after a closing fence": "```\na\tb\n```\x03\nprose\tx\n",
+}
+
+
+@pytest.mark.parametrize(
+    "source", _FENCE_PAIRING_CASES.values(), ids=list(_FENCE_PAIRING_CASES)
+)
+def test_the_tab_sentry_never_reaches_the_page(convert, source):
+    assert "\x1f" not in convert(source)
+
+
+@pytest.mark.parametrize(
+    "source", _FENCE_PAIRING_CASES.values(), ids=list(_FENCE_PAIRING_CASES)
+)
+def test_the_tab_sentry_never_moves_prose_into_code(convert, source):
+    html = convert(source)
+    assert "<p>prose" in html
+    assert html.count("<pre>") == html.count("</pre>")
+
+
+def test_a_closing_fence_followed_by_a_tab_still_closes_its_block(convert):
+    html = convert("```\n\tcode\n```\t\nprose\twith tab\n\n```\nx\n```\n")
+    assert html.startswith("<pre><code>\tcode\n</code></pre>")
+    assert "<p>prose   with tab</p>" in html
+    assert html.endswith("<pre><code>x\n</code></pre>")
+
+
+def test_crlf_fences_keep_their_tabs(convert):
+    html = convert("```\r\na\tb\r\n```\r\n")
+    assert html == "<pre><code>a\tb\n</code></pre>"
+
+
 def test_bracket_text_that_is_not_a_task_is_left_alone(convert):
     html = convert("- [link](http://example.com) trailing")
     assert "<input" not in html
