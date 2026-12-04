@@ -19,6 +19,8 @@ All notable user-facing changes are documented here. The format follows
   files on your machine and to places inside the document keep their text
   but stop being links, because they would lead nowhere from there.
   Programs that take only plain text get a tidy plain-text version.
+  Paste before closing the tab you copied from: the copy goes with it (see
+  *Known issues*).
 - Word count and reading time. Turn on *Preferences → Show word count and
   reading time* for a quiet "1,240 words · 6 min read" on the mode bar while
   the preview is showing. Code blocks, web addresses and front matter are
