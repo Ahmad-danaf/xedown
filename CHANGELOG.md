@@ -9,9 +9,9 @@ All notable user-facing changes are documented here. The format follows
 ### Fixed
 
 - Tabs inside fenced code blocks are preserved verbatim instead of being
-  expanded onto four-column tab stops, so code aligned against the editor's
-  tab width keeps its columns in the preview. The copy button copies the
-  tabs the author wrote, not spaces the renderer substituted for them.
+  replaced by spaces, and drawn at xed's default width of four columns. The
+  copy button copies the tabs the author wrote, not spaces the renderer
+  substituted for them.
 - Code blocks mixing CJK text with ASCII sit on one grid. The themes' code
   stacks now lead with a composed face (`xedown-code-mono`, declared in
   preview.css) that draws hanzi, kana, hangul, CJK punctuation and
@@ -20,9 +20,12 @@ All notable user-facing changes are documented here. The format follows
   drew hanzi at 1.66 cells, and where a theme's stack resolved to the bare
   `monospace` generic on a machine whose fontconfig answers it with a CJK
   monospace, box-drawing characters rendered full-width and a hand-drawn
-  table's borders came out twice as wide as its columns. Machines without
-  DejaVu Sans Mono or Noto Sans Mono CJK SC, or a WebKitGTK older than
-  2.40 (no `size-adjust`), keep the previous rendering.
+  table's borders came out twice as wide as its columns. Because the grid
+  is measured in DejaVu Sans Mono's cells, all code is now drawn in DejaVu
+  Sans Mono wherever it is installed, in every theme; the default theme no
+  longer follows the system's monospace font. Machines without DejaVu Sans
+  Mono or Noto Sans Mono CJK SC, or a WebKitGTK older than 2.40 (no
+  `size-adjust`), keep the previous rendering.
 
 ## [1.1.0] - 2026-12-04
 

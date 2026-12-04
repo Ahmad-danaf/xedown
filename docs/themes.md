@@ -78,6 +78,19 @@ designed for terminal use across both scripts (for example Sarasa Mono)
 changes nothing here by itself; the composite is deliberately ahead of the
 theme's other faces.
 
+The family has no range limit on its DejaVu face, so wherever DejaVu Sans
+Mono is installed it draws *all* code, not only code that mixes scripts.
+That is the cost of the grid: the CJK face is scaled to two of DejaVu's
+cells, which holds only if the Latin text beside it is DejaVu too. The
+repository theme, whose stack otherwise ends in the bare `monospace`
+generic, therefore no longer follows the system's monospace setting. On a
+stock Linux Mint install that generic resolves to DejaVu Sans Mono anyway.
+
+The CJK face is drawn about a fifth larger than its natural size to fill
+two cells exactly, and it is always the Simplified Chinese face, so
+Japanese kanji and Korean hanja in code show Chinese glyph forms whatever
+the document's language.
+
 A custom stylesheet that sets `font-family` on `code` or `pre` replaces the
 whole stack, the composite included, and with it the alignment guarantee.
 
