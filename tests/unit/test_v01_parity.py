@@ -42,7 +42,7 @@ SUBSTITUTIONS = {
     ("li.task-list-item", "display"): (("li.task-list-item", "display"), "block"),
     ("li.task-list-item", "gap"): (
         ("li.task-list-item", "padding-inline-start"),
-        "1.5em",
+        "1.3em",
     ),
     ('li.task-list-item > input[type="checkbox"]', "margin"): (
         ('li.task-list-item > input[type="checkbox"]', "margin"),

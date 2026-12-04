@@ -182,11 +182,13 @@ a:focus-visible {
 }
 
 ul.task-list { list-style: none; padding-inline-start: 1.2em; }
-/* Keep the text and inline markup in the same line formatting context. */
+/* Keep the text and inline markup in the same line formatting context. The
+   gutter is the box plus the old flex gap of .55em: the box's .95em is of
+   the control's own 13px font, not the item's, so 1.3em rather than 1.5em. */
 li.task-list-item {
   display: block;
   position: relative;
-  padding-inline-start: 1.5em;
+  padding-inline-start: 1.3em;
 }
 
 /* Drawn rather than native, so a checkbox belongs to the selected theme
