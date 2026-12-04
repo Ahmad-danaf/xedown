@@ -26,6 +26,8 @@ All notable user-facing changes are documented here. The format follows
   longer follows the system's monospace font. Machines without DejaVu Sans
   Mono or Noto Sans Mono CJK SC, or a WebKitGTK older than 2.40 (no
   `size-adjust`), keep the previous rendering.
+- Task-list text wraps normally when it includes inline code, emphasis, or
+  links. The read-only checkbox stays on the leading side of the task.
 
 ## [1.1.0] - 2026-12-04
 

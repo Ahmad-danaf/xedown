@@ -29,6 +29,8 @@ A task list:
 
 - [x] Completed task
 - [ ] Outstanding task
+- [ ] A longer task that wraps onto a second line, with `inline code`, **bold**,
+  *emphasis* and [a link](#table), all in one line of text
 
 ## Blockquote
 
