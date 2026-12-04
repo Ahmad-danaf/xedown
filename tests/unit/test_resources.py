@@ -286,6 +286,16 @@ def test_the_code_composite_declares_exactly_two_faces():
     assert any("DejaVu Sans Mono" in face for face in faces)
 
 
+def test_fenced_code_tabs_stop_where_every_other_tab_does():
+    # Fenced code keeps its tabs (the sentry pass in mdext.py); every other
+    # tab is expanded by the parser onto `tab_length` stops. The stylesheet
+    # has to draw the kept tabs at that same width -- also xed's default
+    # tabs-size -- or tabbed code renders wider than the editor shows it.
+    rules, _ = declarations(vendoring.read_resource("preview.css"))
+    tab_length = vendoring.import_markdown().Markdown().tab_length
+    assert rules["pre code"]["tab-size"] == str(tab_length) == "4"
+
+
 def test_the_cjk_face_of_the_composite_scales_to_exactly_two_cells():
     # DejaVu Sans Mono's cell is 1233/2048 em and Noto Sans Mono CJK's
     # Latin advance is 500/1000 em, so scaling the CJK face by

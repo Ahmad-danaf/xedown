@@ -237,10 +237,12 @@ li.task-list-item > input[type="checkbox"]:checked::after {
 }
 
 pre { overflow-x: auto; }          /* the block scrolls, never the page */
-/* tab-size 8 is the browser default and xed's default tab width; stated
-   because tabs are now preserved in fenced code (see _TAB_SENTRY in
-   mdext.py) and the stop width is what the reader sees. */
-pre code { padding: 0; background: none; white-space: pre; tab-size: 8; }
+/* Tabs in fenced code reach the page as tabs (see _TAB_SENTRY in mdext.py),
+   so their stop width is what the reader sees. 4 is xed's default
+   `tabs-size` and the width the parser expands every other tab to; the
+   browser's own default, 8, would draw tabbed code twice as wide as the
+   editor does. */
+pre code { padding: 0; background: none; white-space: pre; tab-size: 4; }
 
 /* The vendored highlight theme, emitted before this sheet, sets its own
    padding and background on the same selector this rule targets, at the
