@@ -57,6 +57,90 @@ def test_ordinary_list_items_are_untouched(convert):
     assert "plain item" in html
 
 
+def test_tabs_inside_fenced_code_are_preserved_verbatim(convert):
+    # CommonMark keeps a fenced block's content exactly, but the vendored
+    # pipeline runs `normalize_whitespace` (expandtabs onto four-column
+    # stops) before the fence pass stashes the block -- so code aligned in
+    # the editor against eight-column tabs shifted in the preview. The
+    # sentry preprocessor puts fenced tabs beyond expandtabs' reach; see
+    # _TAB_SENTRY in mdext.py for why this is a sentry rather than the
+    # fence pass simply running earlier.
+    html = convert("```text\n│\tSMB_CON\t(0x00)\n```\n")
+    assert "│\tSMB_CON\t(0x00)" in html
+
+
+def test_tabs_outside_fenced_code_still_expand_to_tab_stops(convert):
+    # Prose is not code: the block parser reads space indentation, so
+    # `normalize_whitespace`'s expandtabs still governs everything the
+    # fence pass has not stashed.
+    html = convert("a\tb\n")
+    assert html == "<p>a   b</p>"
+
+
+def test_the_tab_sentry_cannot_masquerade_as_a_protected_tab(convert):
+    # The sentry is rewritten to a real tab before anything is protected,
+    # so a document containing the raw character cannot smuggle a
+    # protection marker past the fence pass: in prose it lands on the
+    # same expandtabs path a typed tab does, and in code it renders as
+    # the tab it stands for.
+    html = convert("a\x1fb\n\n```text\nx\x1fy\n```\n")
+    assert "\x1f" not in html
+    assert "<p>a   b</p>" in html
+    assert "x\ty" in html
+
+
+def test_a_fence_without_tabs_is_untouched_by_the_sentry_pass(convert):
+    # The sentry pass rewrites nothing outside fenced tabs: a document
+    # without them renders exactly as it did before it existed.
+    html = convert("```text\nplain block\n```\n")
+    assert html == ('<pre><code class="language-text">plain block\n</code></pre>')
+
+
+# The sentry pass matches fences on the raw text; the fence pass matches
+# them after `normalize_whitespace` has unified line endings, stripped
+# STX/ETX and expanded tabs. Wherever the two would pair fences
+# differently, the sentry must change nothing the reader can see: the
+# blocks are the ones the fence pass finds without it, and no U+001F
+# reaches the page.
+_FENCE_PAIRING_CASES = {
+    "closing fence followed by a tab": (
+        "```\n\tcode\n```\t\nprose\twith tab\n\n```\nx\n```\n"
+    ),
+    "crlf line endings": ("```\r\na\tb\r\n```\r\nprose\tx\r\n\r\n```\r\nc\td\r\n```"),
+    "lone cr line endings": "```\ra\tb\r```\rprose\tx\r\r```\rc\td\r```\r",
+    "stx after a closing fence": ("```\na\tb\n```\x02\nprose\tx\n\n```\nc\td\n```\n"),
+    "etx after a closing fence": "```\na\tb\n```\x03\nprose\tx\n",
+}
+
+
+@pytest.mark.parametrize(
+    "source", _FENCE_PAIRING_CASES.values(), ids=list(_FENCE_PAIRING_CASES)
+)
+def test_the_tab_sentry_never_reaches_the_page(convert, source):
+    assert "\x1f" not in convert(source)
+
+
+@pytest.mark.parametrize(
+    "source", _FENCE_PAIRING_CASES.values(), ids=list(_FENCE_PAIRING_CASES)
+)
+def test_the_tab_sentry_never_moves_prose_into_code(convert, source):
+    html = convert(source)
+    assert "<p>prose" in html
+    assert html.count("<pre>") == html.count("</pre>")
+
+
+def test_a_closing_fence_followed_by_a_tab_still_closes_its_block(convert):
+    html = convert("```\n\tcode\n```\t\nprose\twith tab\n\n```\nx\n```\n")
+    assert html.startswith("<pre><code>\tcode\n</code></pre>")
+    assert "<p>prose   with tab</p>" in html
+    assert html.endswith("<pre><code>x\n</code></pre>")
+
+
+def test_crlf_fences_keep_their_tabs(convert):
+    html = convert("```\r\na\tb\r\n```\r\n")
+    assert html == "<pre><code>a\tb\n</code></pre>"
+
+
 def test_bracket_text_that_is_not_a_task_is_left_alone(convert):
     html = convert("- [link](http://example.com) trailing")
     assert "<input" not in html

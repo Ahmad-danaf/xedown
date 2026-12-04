@@ -61,6 +61,39 @@ so they stay — recorded here rather than left for someone to discover.
 Border and separator colours are not held to a minimum. They carry no
 information, and 0.1.0's 1px rules sit well below any text threshold.
 
+## Code blocks and mixed-script alignment
+
+Every theme's `code, pre, kbd` stack leads with a composed font family,
+`xedown-code-mono`, declared in the base stylesheet. It draws Latin,
+box-drawing and arrow characters from DejaVu Sans Mono at one cell each, and
+hanzi, kana, hangul, CJK punctuation and fullwidth forms from Noto Sans Mono
+CJK SC, scaled so one such glyph is exactly two cells. That single grid is
+what keeps hand-drawn ASCII tables and diagrams aligned when they mix
+scripts; no single installed font provides it.
+
+On a machine without either font, or with a WebKitGTK older than 2.40 (which
+cannot apply `size-adjust`), the stack falls through to the theme's own faces
+and code renders as it did before this family existed. Installing a font
+designed for terminal use across both scripts (for example Sarasa Mono)
+changes nothing here by itself; the composite is deliberately ahead of the
+theme's other faces.
+
+The family has no range limit on its DejaVu face, so wherever DejaVu Sans
+Mono is installed it draws *all* code, not only code that mixes scripts.
+That is the cost of the grid: the CJK face is scaled to two of DejaVu's
+cells, which holds only if the Latin text beside it is DejaVu too. The
+repository theme, whose stack otherwise ends in the bare `monospace`
+generic, therefore no longer follows the system's monospace setting. On a
+stock Linux Mint install that generic resolves to DejaVu Sans Mono anyway.
+
+The CJK face is drawn about a fifth larger than its natural size to fill
+two cells exactly, and it is always the Simplified Chinese face, so
+Japanese kanji and Korean hanja in code show Chinese glyph forms whatever
+the document's language.
+
+A custom stylesheet that sets `font-family` on `code` or `pre` replaces the
+whole stack, the composite included, and with it the alignment guarantee.
+
 ## What a theme cannot do
 
 - **Reach the network.** No theme loads a font, image, stylesheet or script
