@@ -116,6 +116,10 @@ a { unicode-bidi: plaintext; }
 }
 .xedown-document > :first-child { margin-top: 0; }
 
+/* A heading jumped to -- from the outline or an in-page link -- lands a
+   little below the top edge rather than flush against it. */
+h1, h2, h3, h4, h5, h6 { scroll-margin-top: 1.25rem; }
+
 /* Selected text is xedown's to colour: WebKit's default highlight is tuned
    for a browser's own chrome, not for a theme that may be sepia or dark. */
 ::selection {
@@ -249,6 +253,109 @@ pre code { padding: 0; background: none; white-space: pre; tab-size: 8; }
 pre code.hljs {
   padding: 0;
   background: none;
+  /* The theme also gives a highlighted <code> its own horizontal
+     scrollbar, so a highlighted block scrolled on <code> while a plain one
+     scrolled on <pre>. <pre> is the one scroller for every block: it is
+     what the overflow cue below reads and listens to. */
+  overflow-x: visible;
+}
+
+/* --- Long lines ------------------------------------------------------------
+
+   A block whose longest line does not fit says so, rather than clipping it
+   invisibly behind a scrollbar GTK only shows on hover. preview.js sets the
+   classes: `xedown-overflowing` while a line is cut off, `xedown-more-left`
+   and `xedown-more-right` from the live scroll position, `xedown-wrapped`
+   once the reader wraps the block. A block that fits gets none of them and
+   looks exactly as it always has.
+
+   The fades sit over <pre>'s inner edge, physical left and right because
+   <pre> is always left-to-right. `--xedown-code-radius` is the theme's own
+   corner radius, read off <pre> by the script, so the fade's corners follow
+   the border's curve in every theme, and `--xedown-code-fade` is whatever
+   colour is actually behind the code (the `minimal` theme draws code on the
+   page background, not on a surface of its own). */
+.xedown-code-block::before,
+.xedown-code-block::after {
+  content: "";
+  position: absolute;
+  top: 1px;
+  bottom: calc(1px + var(--xedown-code-scrollbar, 0px));
+  width: 4em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity .15s;
+}
+.xedown-code-block::before {
+  left: 1px;
+  border-radius: max(0px, calc(var(--xedown-code-radius, 0px) - 1px)) 0 0
+    max(0px, calc(var(--xedown-code-radius, 0px) - 1px));
+  background: linear-gradient(to left, transparent, var(--xedown-code-fade, var(--xedown-code-bg)) 85%);
+}
+.xedown-code-block::after {
+  right: 1px;
+  border-radius: 0 max(0px, calc(var(--xedown-code-radius, 0px) - 1px))
+    max(0px, calc(var(--xedown-code-radius, 0px) - 1px)) 0;
+  background: linear-gradient(to right, transparent, var(--xedown-code-fade, var(--xedown-code-bg)) 85%);
+}
+.xedown-code-block.xedown-more-left::before,
+.xedown-code-block.xedown-more-right::after { opacity: 1; }
+
+@media (prefers-reduced-motion: reduce) {
+  .xedown-code-block::before,
+  .xedown-code-block::after { transition: none; }
+}
+
+/* Room for the footer, only while there is one, so code never sits under
+   it. */
+.xedown-overflowing > pre,
+.xedown-wrapped > pre { padding-bottom: 2.6em; }
+
+/* Out of flow, like the copy button, and outside <pre> so it does not
+   scroll away with a long line. On the document's inline-end side, the
+   same side as Copy. */
+.xedown-code-hint {
+  position: absolute;
+  bottom: calc(.45em + var(--xedown-code-scrollbar, 0px));
+  inset-inline-end: .6em;
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  gap: .45em;
+  font-size: .78em;
+  color: var(--xedown-muted);
+  /* Never part of a selection or a copy: it is xedown's, not the author's. */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.xedown-code-hint[hidden] { display: none; }
+.xedown-code-hint-sep { opacity: .6; }
+
+.xedown-code-wrap {
+  font: inherit;
+  font-weight: 600;
+  color: var(--xedown-link);
+  background: none;
+  border: 0;
+  border-radius: 4px;
+  padding: .1em .35em;
+  cursor: pointer;
+}
+.xedown-code-wrap:hover { background: var(--xedown-border); }
+.xedown-code-wrap:focus-visible {
+  outline: 2px solid var(--xedown-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Wrapped: one block per source line, so a continuation can hang under its
+   own line. The indent itself is per line (its own leading whitespace plus
+   two columns), written by the script through the CSSOM. Each line still
+   ends in its "\n", so selection and textContent are unchanged; a newline
+   at the very end of a block adds no line box. */
+.xedown-wrapped pre code { white-space: pre-wrap; }
+.xedown-line {
+  display: block;
+  overflow-wrap: anywhere;
 }
 
 /* A code font that keeps mixed CJK/ASCII art on one grid. Hand-drawn tables
@@ -322,6 +429,12 @@ pre code.hljs {
   user-select: none;
 }
 
+/* Room above the code for the button, on a block whose first line would
+   otherwise run under it (preview.js decides which). The button's bottom
+   edge sits about 2.15em down; <pre> keeps the article's font size in every
+   theme, so its em is the button's em. */
+.xedown-copy-room > pre { padding-top: 2.6em; }
+
 /* opacity rather than display or visibility, so the button stays in the
    tab order; the focus rule is what makes it visible once reached. */
 .xedown-code-block:hover > .xedown-copy,
@@ -352,6 +465,14 @@ table { border-collapse: collapse; width: auto; min-width: 100%; }
    "squashed into unreadable columns" this brief exists to stop. Cells still
    wrap; only the squeezing stops. */
 th, td { min-width: 8ch; }
+
+/* A long unbroken token in a cell -- a `data:` URI, a path, a URL -- sets
+   its column's minimum width to the whole token, so one such cell pushed
+   the table past the edge and squeezed every other column into tall, thin
+   rows. Letting code and links break inside a cell, and only when a line
+   would otherwise overflow, takes that minimum away; prose keeps breaking
+   between words, and the 8ch floor above still stops the squeezing. */
+:is(td, th) :is(code, a) { overflow-wrap: anywhere; }
 
 /* The cue that a table continues past the edge. Inset shadows paint on the
    container's own box and do not scroll with its content, so this stays put
@@ -486,6 +607,36 @@ details[open] > summary {
 
 details > :last-child { margin-bottom: 0; }
 
+/* A document's front matter (mdext): metadata, not content, so one quiet
+   line that opens to the fields rather than a box at the top of the page.
+   The fields are a plain two-column list, not a data table -- no rules, no
+   header tint, no zebra striping from the theme. */
+.front-matter > details {
+  margin: 0 0 1.5em;
+  font-size: .875em;
+  color: var(--xedown-muted);
+}
+.front-matter summary { font-weight: 500; }
+.front-matter table {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+}
+.front-matter tr { background: none; }
+.front-matter :is(th, td) {
+  padding-block: .15em;
+  padding-inline: 0 1.2em;
+  border: 0;
+  background: none;
+  text-align: start;
+  vertical-align: top;
+}
+.front-matter th { font-weight: 600; white-space: nowrap; }
+.front-matter td {
+  color: var(--xedown-fg);
+  overflow-wrap: anywhere;
+}
+
 /* A key cap. Sized in em so it tracks the reader's text-size setting. The
    font is deliberately not set here: every theme already declares one for
    `code, pre` and `kbd` together, and this sheet and a theme's sheet must
@@ -509,6 +660,63 @@ dl { margin: 1em 0; }
 dt { font-weight: 600; margin-top: .8em; }
 dd { margin: .2em 0 0; padding-inline-start: 1.5em; }
 
+/* --- GitHub alerts --------------------------------------------------------
+
+   `> [!NOTE]` and its four siblings, which mdext turns into GitHub's own
+   markup: a bar in the kind's colour and a title naming the kind. The title
+   word and the colour carry the meaning; the icon only repeats it.
+
+   The icons are the stylesheet's own drawings, painted through a mask in the
+   title's colour, so they follow the theme and the appearance and need no
+   font to have the glyph. A `data:` image in xedown's stylesheet, never in
+   document content: the sanitizer still refuses SVG from a document. Each
+   kind's colour is a palette token every theme declares, so the contrast
+   gate checks it and HTML export's dark mode carries it. */
+.markdown-alert {
+  margin: 0 0 1.1em;
+  padding: .5em 1em;
+  border-inline-start: .25em solid var(--xedown-alert);
+}
+.markdown-alert > :last-child { margin-bottom: 0; }
+.markdown-alert-title {
+  display: flex;
+  align-items: center;
+  gap: .5em;
+  margin: 0 0 .4em;
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--xedown-alert);
+}
+.markdown-alert-title::before {
+  content: "";
+  flex: none;
+  width: 1em;
+  height: 1em;
+  background-color: currentColor;
+  -webkit-mask: var(--xedown-alert-icon) center / contain no-repeat;
+  mask: var(--xedown-alert-icon) center / contain no-repeat;
+}
+.markdown-alert-note {
+  --xedown-alert: var(--xedown-alert-note);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Ccircle cx='8' cy='8' r='6.75' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='7' width='1.5' height='4.5' rx='.75'/%3E%3Ccircle cx='8' cy='4.9' r='1'/%3E%3C/svg%3E");
+}
+.markdown-alert-tip {
+  --xedown-alert: var(--xedown-alert-tip);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.5a4.5 4.5 0 0 0-2.6 8.2c.4.3.6.7.6 1.1V12h4v-1.2c0-.4.2-.8.6-1.1A4.5 4.5 0 0 0 8 1.5z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='6' y='13.25' width='4' height='1.5' rx='.75'/%3E%3C/svg%3E");
+}
+.markdown-alert-important {
+  --xedown-alert: var(--xedown-alert-important);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M2.5 2.5h11v8.5h-6l-3 2.75V11h-2z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='4.25' width='1.5' height='3.5' rx='.75'/%3E%3Ccircle cx='8' cy='9.3' r='.85'/%3E%3C/svg%3E");
+}
+.markdown-alert-warning {
+  --xedown-alert: var(--xedown-alert-warning);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 1.75l6.75 12H1.25z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='6' width='1.5' height='4' rx='.75'/%3E%3Ccircle cx='8' cy='11.6' r='.85'/%3E%3C/svg%3E");
+}
+.markdown-alert-caution {
+  --xedown-alert: var(--xedown-alert-caution);
+  --xedown-alert-icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M5.3 1.75h5.4l3.55 3.55v5.4l-3.55 3.55H5.3L1.75 10.7V5.3z' fill='none' stroke='black' stroke-width='1.5' stroke-linejoin='round'/%3E%3Crect x='7.25' y='4.5' width='1.5' height='4.25' rx='.75'/%3E%3Ccircle cx='8' cy='10.9' r='.85'/%3E%3C/svg%3E");
+}
+
 /* A table caption is a label for the table, not a row in it. */
 caption {
   caption-side: top;
@@ -524,4 +732,80 @@ caption {
 abbr[title] {
   text-decoration: underline dotted;
   cursor: help;
+}
+
+/* --- Footnote preview -------------------------------------------------------
+   The note, beside its reference. Placed by preview.js from the reference's
+   own box; a card in the page's colours, never wider than the column. */
+.xedown-footnote-tip {
+  position: absolute;
+  z-index: 20;
+  box-sizing: border-box;
+  max-inline-size: min(30rem, calc(100vw - 16px));
+  max-block-size: 40vh;
+  overflow: auto;
+  padding-block: .55em;
+  padding-inline: .85em;
+  background: var(--xedown-bg);
+  color: var(--xedown-fg);
+  border: 1px solid var(--xedown-border);
+  border-radius: 8px;
+  box-shadow: 0 6px 24px var(--xedown-shadow);
+  font-size: .9em;
+  line-height: 1.5;
+}
+.xedown-footnote-tip[hidden] {
+  display: none;
+}
+.xedown-footnote-tip > div > :first-child {
+  margin-block-start: 0;
+}
+.xedown-footnote-tip > div > :last-child {
+  margin-block-end: 0;
+}
+
+/* --- An image full size -----------------------------------------------------
+   Only an image the column has shrunk offers this, so the pointer says so;
+   the full view is the same image over a dimmed page, as large as the pane
+   allows and never past its own size. */
+img.xedown-zoomable {
+  cursor: zoom-in;
+}
+img.xedown-zoomable:focus-visible {
+  outline: 2px solid var(--xedown-focus-ring);
+  outline-offset: 2px;
+}
+.xedown-image-viewer {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--xedown-scrim);
+  cursor: zoom-out;
+  animation: xedown-viewer-in .12s ease-out;
+}
+/* Opened from the keyboard, the dialog shows it has focus. */
+.xedown-image-viewer:focus-visible {
+  outline: 2px solid var(--xedown-focus-ring);
+  outline-offset: -6px;
+}
+.xedown-image-viewer-image {
+  display: block;
+  max-inline-size: calc(100vw - 3rem);
+  max-block-size: calc(100vh - 3rem);
+  inline-size: auto;
+  block-size: auto;
+  object-fit: contain;
+  box-shadow: 0 8px 40px var(--xedown-shadow);
+}
+@keyframes xedown-viewer-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .xedown-image-viewer {
+    animation: none;
+  }
 }

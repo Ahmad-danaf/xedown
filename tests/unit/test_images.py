@@ -470,3 +470,9 @@ def test_a_jpeg_bomb_behind_a_large_exif_header_is_still_refused():
     decision = images.classify_image(jpeg_data_uri(20000, 20000, 40000), None)
     assert decision.status == images.TOO_LARGE_TO_DECODE
     assert "20000" in images.reason_text(decision)
+
+
+def test_a_query_on_a_local_image_does_not_hide_it(tmp_path, image):
+    decision = images.classify_image("pics/a.png?raw=true", str(tmp_path))
+    assert decision.status == images.OK
+    assert decision.uri.endswith("/pics/a.png")

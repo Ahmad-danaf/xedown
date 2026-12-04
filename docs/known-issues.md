@@ -637,3 +637,22 @@ Preview, the same as any other change made while Markdown is showing.
 result, exactly as you would for any other pending edit.
 
 **Status:** by design.
+
+## A formatted copy is gone once its tab, or xed, is closed
+
+**What you see:** you use *Copy with Formatting* or *Copy Document with
+Formatting*, close that tab (or quit xed), then paste: nothing is pasted, or
+whatever was on the clipboard before.
+
+**Why:** the formatted copy offers two formats at once, HTML and plain text,
+and PyGObject cannot reach the GTK call that hands such a copy to the
+clipboard itself. xedown answers paste requests from a widget of its own
+instead, and that widget belongs to the tab's preview, so it goes when the
+tab does. Nothing is handed to the desktop's clipboard manager on the way
+out, so quitting xed ends it the same way. An ordinary *Copy* is not
+affected.
+
+**What to do about it:** paste before closing the tab you copied from.
+
+**Status:** open. Moving the owner from the tab to xedown as a whole would
+fix closing a tab; quitting xed would still end the copy.

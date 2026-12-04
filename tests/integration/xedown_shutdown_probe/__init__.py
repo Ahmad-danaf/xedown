@@ -661,6 +661,82 @@ def _scenario_preview_active(probe):
     return [(2500, open_them), (3500, verify), (100, arm_settle_timer)]
 
 
+def _check_live_split(label, tab):
+    """Assert `tab` really is side by side: both panes shown, in the paned.
+
+    The split counterpart of `_check_live_preview`, and the same guard
+    against a vacuous pass -- a tab that never split would close exactly
+    like any other and prove nothing about the split teardown.
+    """
+    if CONTROL:
+        return
+    controller = _controller(tab)
+    problem = ""
+    if controller is None or controller.preview is None:
+        problem = "no-controller-or-preview"
+    elif type(controller.state.mode).SPLIT is not controller.state.mode:
+        problem = f"mode is {controller.state.mode}"
+    elif controller._paned is None or controller.frame.get_parent() is not (
+        controller._paned
+    ):
+        problem = "source frame is not in the paned"
+    elif not (
+        controller.frame.get_visible() and controller.preview.widget.get_visible()
+    ):
+        problem = "a pane is hidden"
+    else:
+        view = tab.get_view()
+        leakhooks.watch_object(controller.preview.widget, _watch_label(view, "webview"))
+        leakhooks.watch_object(controller.state, _watch_label(view, "docstate"))
+    _record(f"{label}-split-live", not problem, problem)
+
+
+def _scenario_split_active(probe):
+    """Side by side, torn down both ways: one tab closed by hand, one by quit.
+
+    While split, xed's own `XedViewFrame` sits inside xedown's `Gtk.Paned`
+    rather than in the tab, and teardown has to put it back. Closing the tab
+    by hand reaches that through the `tab-removed` path; closing the window
+    with a tab still split reaches it while GTK is destroying the window's
+    widgets. No other scenario ever leaves a tab split.
+    """
+
+    def open_first():
+        _state["checkpoint"] = leakhooks.checkpoint()
+        _state["first"] = _open_tab(probe.window, "split-a.md", "# Split A\n\nBody.\n")
+        _state["first_view"] = _state["first"].get_view()
+
+    def split(key):
+        def run():
+            controller = _controller(_state[key])
+            if controller is not None:
+                controller.set_mode(type(controller.state.mode).SPLIT)
+
+        return run
+
+    def verify_first_then_close():
+        _check_live_split("split-closed-by-hand", _state["first"])
+        probe.window.close_tab(_state["first"])
+
+    def verify_first_gone_then_open_second():
+        _check_torn_down("split-closed-by-hand", [_state["first_view"]])
+        _audit("split-closed-by-hand", since=_state["checkpoint"])
+        _state["second"] = _open_tab(probe.window, "split-b.md", "# Split B\n\nBody.\n")
+
+    def verify_second():
+        # Left split: the runner closes the window as soon as this returns.
+        _check_live_split("split-at-quit", _state["second"])
+
+    return [
+        (2500, open_first),
+        (2500, split("first")),
+        (1500, verify_first_then_close),
+        (1200, verify_first_gone_then_open_second),
+        (2500, split("second")),
+        (1500, verify_second),
+    ]
+
+
 def _scenario_settings_window(probe):
     """Open and close the settings window five times, then close as-is.
 
@@ -1179,6 +1255,7 @@ SCENARIOS = {
     "move-tab": _scenario_move_tab,
     "disable-plugin": _scenario_disable_plugin,
     "preview-active": _scenario_preview_active,
+    "split-active": _scenario_split_active,
     "settings-window": _scenario_settings_window,
     "settings-configurable": _scenario_settings_configurable,
     "close-with-fetches-in-flight": _scenario_close_with_fetches_in_flight,

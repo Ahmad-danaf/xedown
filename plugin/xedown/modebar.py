@@ -1,4 +1,4 @@
-"""The slim segmented Preview | Markdown control at the top of the tab."""
+"""The slim segmented Preview | Markdown | Split control at the top of the tab."""
 
 from typing import ClassVar
 
@@ -9,8 +9,8 @@ gi.require_version("Gtk", "3.0")
 
 from gi.repository import Gdk, GObject, Gtk
 
-from . import a11y
-from .document_state import Mode
+from . import a11y, linkcheck, zoom
+from .document_state import Mode, shows_preview
 
 _STYLE = b"""
 .xedown-modebar {
@@ -59,7 +59,7 @@ def _ensure_provider():
 
 
 class ModeBar(Gtk.Box):
-    """Two joined segments. Emits a signal; holds no policy of its own."""
+    """Three joined segments. Emits a signal; holds no policy of its own."""
 
     __gtype_name__ = "XedownModeBar"
 
@@ -68,6 +68,9 @@ class ModeBar(Gtk.Box):
         "refresh-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "load-images-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "build-preview-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "zoom-reset-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "outline-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "broken-links-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
     }
 
     def __init__(self):
@@ -81,22 +84,57 @@ class ModeBar(Gtk.Box):
 
         self._updating = False
         self._buttons = {}
-        for mode, label, icon, key in (
-            (Mode.PREVIEW, "Preview", "view-reveal-symbolic", "mode_preview"),
-            (Mode.SOURCE, "Markdown", "text-x-generic-symbolic", "mode_source"),
+        for mode, label, icon, key, tooltip in (
+            (
+                Mode.PREVIEW,
+                "Preview",
+                "view-reveal-symbolic",
+                "mode_preview",
+                "The rendered preview (Ctrl+Shift+1)",
+            ),
+            (
+                Mode.SOURCE,
+                "Markdown",
+                "text-x-generic-symbolic",
+                "mode_source",
+                "The Markdown source (Ctrl+Shift+2)",
+            ),
+            (
+                Mode.SPLIT,
+                "Split",
+                "view-dual-symbolic",
+                "mode_split",
+                "Source and preview side by side, scrolling together (Ctrl+Shift+3)",
+            ),
         ):
             button = Gtk.ToggleButton()
             button.add(self._make_content(label, icon))
-            # The visible label stays "Markdown" -- short, and the bar is a
-            # segmented pair where the context is obvious. The accessible
-            # name is "Markdown source", because read aloud on its own
-            # "Markdown" does not say what the button shows.
+            button.set_tooltip_text(tooltip)
+            # The visible labels stay short -- the bar is a segmented
+            # control where the context is obvious. The accessible names say
+            # more, because read aloud on its own "Markdown" does not say
+            # what the button shows, nor "Split" what it splits.
             self._name(button, a11y.NAMES[key])
             button.connect("toggled", self._on_toggled, mode)
             segments.pack_start(button, False, False, 0)
             self._buttons[mode] = button
 
-        self.pack_start(segments, False, False, 0)
+        # At the leading edge rather than among the chips on the far side:
+        # it is navigation, used in every mode, not a status.
+        self.outline_button = Gtk.Button()
+        self.outline_button.add(self._make_content("Outline", "view-list-symbolic"))
+        self.outline_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.outline_button.set_tooltip_text("Jump to a heading (Ctrl+Shift+O)")
+        self._name(self.outline_button, a11y.NAMES["outline_button"])
+        self.outline_button.connect(
+            "clicked", lambda _button: self.emit("outline-requested")
+        )
+        self.pack_start(self.outline_button, False, False, 0)
+
+        # Centred: the mode switch is the bar's one primary control, and it
+        # stays put whichever chips come and go at the far edge. Set after
+        # Outline is packed so the box's children run in on-screen order.
+        self.set_center_widget(segments)
 
         # Packed from the trailing edge inward, so each later pack_end lands
         # further in. `set_no_show_all` so a show_all() on the tab cannot
@@ -160,6 +198,60 @@ class ModeBar(Gtk.Box):
         self._name(self._large_label, a11y.NAMES["large_document_notice"])
         self.pack_end(self._large_label, False, False, 0)
 
+        # Innermost of the trailing group. A browser shows its zoom the same
+        # way: nothing at 100%, a small percentage otherwise, and clicking it
+        # puts the page back -- so a reader who zoomed by accident can see
+        # why the text is huge and undo it without knowing a shortcut.
+        self._zoom_button = Gtk.Button()
+        self._zoom_button.set_relief(Gtk.ReliefStyle.NONE)
+        self._zoom_button.set_no_show_all(True)
+        self._name(self._zoom_button, a11y.NAMES["zoom_reset"])
+        self._zoom_button.connect(
+            "clicked", lambda _b: self.emit("zoom-reset-requested")
+        )
+        self.pack_end(self._zoom_button, False, False, 0)
+
+        # Inward of the zoom. A quiet chip, like the others: a broken link
+        # is something to fix before pushing, not an error in the preview.
+        # Clicking it lists them.
+        self.broken_links_button = Gtk.Button()
+        self.broken_links_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.broken_links_button.set_no_show_all(True)
+        self._broken_links_label = Gtk.Label()
+        content = Gtk.Box(spacing=6)
+        content.pack_start(
+            Gtk.Image.new_from_icon_name(
+                "dialog-warning-symbolic", Gtk.IconSize.SMALL_TOOLBAR
+            ),
+            False,
+            False,
+            0,
+        )
+        content.pack_start(self._broken_links_label, False, False, 0)
+        content.show_all()
+        self.broken_links_button.add(content)
+        self.broken_links_button.set_tooltip_text("List them and jump to one")
+        self._name(self.broken_links_button, a11y.NAMES["broken_links"])
+        self.broken_links_button.connect(
+            "clicked", lambda _b: self.emit("broken-links-requested")
+        )
+        self.pack_end(self.broken_links_button, False, False, 0)
+
+        # Innermost, and only when asked for in Preferences: a quiet line of
+        # text, not a control. It describes the rendered document, so it is
+        # shown only while the preview is.
+        self._reading_label = Gtk.Label()
+        self._reading_label.set_no_show_all(True)
+        self._reading_label.get_style_context().add_class("dim-label")
+        self._reading_label.set_tooltip_text(
+            "Reading time at about 230 words a minute. Code blocks and web "
+            "addresses are not counted."
+        )
+        self._reading_label.set_margin_end(6)
+        self._reading_text = ""
+        self._reading_mode = None
+        self.pack_end(self._reading_label, False, False, 0)
+
         self.set_mode(Mode.PREVIEW)
 
     @staticmethod
@@ -195,6 +287,21 @@ class ModeBar(Gtk.Box):
         for candidate, button in self._buttons.items():
             button.set_active(candidate is mode)
         self._updating = False
+        self._reading_mode = mode
+        self._show_reading()
+
+    def set_reading(self, words):
+        """Show the word count and reading time, or "" to hide it."""
+        self._reading_text = words
+        self._reading_label.set_text(words)
+        self._show_reading()
+
+    def _show_reading(self):
+        self._reading_label.set_visible(
+            bool(self._reading_text)
+            and self._reading_mode is not None
+            and shows_preview(self._reading_mode)
+        )
 
     def has_focus_inside(self):
         """True when keyboard focus is on one of this bar's own mode buttons.
@@ -216,10 +323,7 @@ class ModeBar(Gtk.Box):
         window, but the stricter GTK method's name would be a trap for the
         next caller.
         """
-        return any(
-            button.has_focus()
-            for button in (self._buttons[Mode.PREVIEW], self._buttons[Mode.SOURCE])
-        )
+        return any(button.has_focus() for button in self._buttons.values())
 
     def announce(self, text):
         """Speak `text` through `Atk.Object`'s `announcement` signal.
@@ -290,6 +394,20 @@ class ModeBar(Gtk.Box):
         self._remote_label.set_visible(showing)
         self._remote_button.set_visible(showing)
 
+    def set_broken_links(self, count):
+        """Show how many links in the document point at nothing, or hide.
+
+        The count is in the accessible name as well as the label, for the
+        same reason as the remote-images chip: its appearing is the news.
+        """
+        words = linkcheck.summary(count)
+        if words:
+            self._broken_links_label.set_text(words)
+            accessible = self.broken_links_button.get_accessible()
+            if accessible is not None:
+                accessible.set_name(f"{a11y.NAMES['broken_links']}: {words}")
+        self.broken_links_button.set_visible(bool(words))
+
     def set_large_document(self, size_label):
         """Offer to build a deferred preview, or hide the offer.
 
@@ -318,6 +436,27 @@ class ModeBar(Gtk.Box):
             )
         self._large_label.set_visible(showing)
         self._large_button.set_visible(showing)
+
+    def set_zoom(self, percent):
+        """Show the preview's zoom, or hide it at 100% or when `None`.
+
+        The name stays exactly `NAMES["zoom_reset"]`, which is what the live
+        audit compares a control's name against; the percentage a sighted
+        reader sees on the label goes into the accessible description, so a
+        screen reader can still say it.
+        """
+        showing = percent is not None and round(percent) != zoom.DEFAULT
+        if showing:
+            words = zoom.describe(percent)
+            self._zoom_button.set_label(words)
+            accessible = self._zoom_button.get_accessible()
+            if accessible is not None:
+                accessible.set_description(f"Zoomed to {words}")
+            self._zoom_button.set_tooltip_text(
+                f"The preview is zoomed to {words}. Click to reset it to 100% "
+                "(Ctrl+0)."
+            )
+        self._zoom_button.set_visible(showing)
 
     def _on_refresh_clicked(self, _button):
         self.emit("refresh-requested")

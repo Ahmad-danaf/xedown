@@ -104,7 +104,7 @@ def mark(name):
     Local time to microseconds, matching Orca's own debug-log stamps -- the
     two are compared directly, so they have to be the same clock.
     """
-    stamp = datetime.datetime.now().strftime("%H:%M:%S.%f")  # noqa: DTZ005
+    stamp = datetime.datetime.now().astimezone().strftime("%H:%M:%S.%f")
     with open(MARKERS, "a") as handle:
         handle.write(f"{stamp} {name}\n")
     sys.stderr.write(f"ORCA-PROBE: MARK {stamp} {name}\n")

@@ -298,6 +298,11 @@ class RenderStats:
         self.blocked_remote = 0
         self.remote = 0
         self.insecure = 0
+        # `linkcheck.BrokenLink`s, filled by a render for the preview only;
+        # read under the same `rendered` rule as the counts.
+        self.broken_links = []
+        # A `readingstats.Reading`, only when the render was asked to count.
+        self.reading = None
         self.rendered = False
 
     def record(self, decision):

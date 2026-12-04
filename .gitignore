@@ -233,3 +233,5 @@ tests/compat/corpus/*
 !tests/compat/corpus/MANIFEST.json
 AGENTS.md
 .codex/
+# Local notes, never committed
+scratch/

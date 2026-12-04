@@ -35,6 +35,23 @@ A task list:
 > A short blockquote, to confirm indentation and the border render the way
 > they should.
 
+## Alerts
+
+> [!NOTE]
+> Useful information that readers should know, even when skimming.
+
+> [!TIP]
+> Helpful advice for doing things better or more easily.
+
+> [!IMPORTANT]
+> Key information readers need to know to achieve their goal.
+
+> [!WARNING]
+> Urgent information that needs immediate attention to avoid problems.
+
+> [!CAUTION]
+> Advice about the risks or negative outcomes of certain actions.
+
 ## Horizontal rule
 
 Above this line is one section; below it is another.

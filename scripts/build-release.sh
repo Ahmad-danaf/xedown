@@ -121,16 +121,28 @@ REQUIRED=(
   "xedown/searchbar.py"
   "xedown/settings.py"
   "xedown/shortcuts.py"
+  "xedown/sourcesync.py"
+  "xedown/export.py"
+  "xedown/exporter.py"
+  "xedown/outline.py"
+  "xedown/outlinepopover.py"
+  "xedown/splitview.py"
+  "xedown/linkcheck.py"
+  "xedown/linkpopover.py"
+  "xedown/readingstats.py"
+  "xedown/richcopy.py"
   "xedown/stylesheets.py"
   "xedown/stylewatcher.py"
   "xedown/themes.py"
   "xedown/vendoring.py"
+  "xedown/zoom.py"
   "xedown/vendor/MANIFEST.md"
   "xedown/vendor/markdown/__init__.py"
   "xedown/vendor/highlight.min.js"
   "xedown/vendor/licenses/highlight.js-LICENSE"
   "xedown/vendor/licenses/python-markdown-LICENSE.md"
   "xedown/resources/preview.css"
+  "xedown/resources/print.css"
   "xedown/resources/preview.js"
   "xedown/resources/highlight-light.css"
   "xedown/resources/highlight-dark.css"
@@ -212,7 +224,7 @@ from xedown import vendoring
 markdown = vendoring.import_markdown()
 assert sys.argv[1] in markdown.__file__, markdown.__file__
 
-for needed in ("<table>", "<input", "<del>", 'class="language-python"'):
+for needed in ("<table", "<input", "<del>", 'class="language-python"'):
     assert needed in page, f"missing from rendered output: {needed}"
 for broken in ("Cannot render this document", "Installation incomplete"):
     assert broken not in page, f"render fell back to an error page: {broken}"

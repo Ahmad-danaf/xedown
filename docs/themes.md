@@ -210,7 +210,7 @@ will see the parts that worked.
 | Setting | Range | Default |
 | --- | --- | --- |
 | `content_width_rem` | 30 to 100 | 46 |
-| `text_size_px` | 11 to 28 | 16 |
+| `text_size_px` | 11 to 48 | 16 |
 
 Both are **base** values that each theme multiplies by its own scales, so the
 number you set is not always the number rendered — `document` deliberately

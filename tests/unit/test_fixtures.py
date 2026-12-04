@@ -104,7 +104,7 @@ def test_showcase_feature_markers_survive():
     # checkbox, a strikethrough <del>, a footnote anchor, and a
     # language-classed fenced code block, all present in one clean render.
     body = renderer.render_fragment(SHOWCASE_TEXT, base_dir=str(FIXTURES_DIR))
-    assert "<table>" in body
+    assert "<table" in body
     assert "<input" in body
     assert "<del>" in body
     assert 'id="fnref:' in body
@@ -138,7 +138,7 @@ def test_the_showcase_exercises_the_reading_polish():
     # A table wide enough to overflow a 46rem column, an image taller than
     # the window, and one small enough that stretching it would show.
     body = renderer.render_fragment(SHOWCASE_TEXT, base_dir=str(FIXTURES_DIR))
-    assert "<table>" in body
+    assert "<table" in body
     assert "tall.png" in body
     assert "tiny.png" in body
     # And it still renders cleanly: both new images must resolve, or this
@@ -197,12 +197,12 @@ def test_neither_direction_fixture_has_an_error_placeholder():
 
 def test_the_rtl_fixture_exercises_everything_with_a_side():
     body = renderer.render_fragment(RTL_TEXT, base_dir=str(FIXTURES_DIR))
-    assert "<table>" in body  # column order
-    assert "<blockquote>" in body  # the quote bar
+    assert "<table" in body  # column order
+    assert "<blockquote" in body  # the quote bar
     assert "<input" in body  # a task list
     assert 'id="fnref:' in body  # a footnote marker
     assert 'class="language-python"' in body  # a fence that must stay LTR
-    assert body.count("<ul>") >= 2, "the nested list did not nest"
+    assert body.count("<ul") >= 2, "the nested list did not nest"
     assert 'id="lists"' in body, "the explicit anchor id did not survive"
     assert "sample.png" in body
 

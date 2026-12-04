@@ -70,11 +70,21 @@ def resolve_to_path(reference, base_dir):
     reference — including one carried inside a `file://` URI — does not need
     a base directory and resolves regardless of whether one was given.
 
+    A raw `?` starts a query, as in a browser, and the query is no part of
+    the file's name: `img.png?raw=true`, a common GitHub README idiom, is
+    `img.png`. A `?` that reached us encoded (`%3F`) is a literal character
+    in the name, the same rule `resolve_to_uri` applies to `#`.
+
     Malformed input (for example a percent-escape that decodes to an
     embedded NUL byte) must not raise out of here; it is treated the same as
     "cannot resolve".
     """
     try:
+        path_part = reference.partition("?")[0]
+        # A bare `?x` names no file at all; it is left as it was rather than
+        # quietly becoming the document's folder.
+        if path_part and reference[:7].lower() != "file://":
+            reference = path_part
         candidate = urllib.parse.unquote(reference)
         if candidate[:7].lower() == "file://":
             candidate = urllib.parse.unquote(urllib.parse.urlparse(candidate).path)

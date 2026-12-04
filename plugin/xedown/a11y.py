@@ -27,12 +27,19 @@ FOCUS_RING_MINIMUM = 3.0
 NAMES = {
     "mode_preview": "Preview",
     "mode_source": "Markdown source",
+    "mode_split": "Markdown and preview side by side",
     "refresh": "Refresh the preview",
     "stale": "Preview is out of date",
     "remote_images_notice": "Remote images not loaded",
     "load_images": "Load remote images for this document",
     "large_document_notice": "Large document, preview not built",
     "build_preview": "Build the preview for this large document",
+    "zoom_reset": "Reset the preview zoom",
+    "outline_button": "Outline",
+    "outline": "Document outline",
+    "outline_filter": "Filter headings",
+    "broken_links": "Broken links",
+    "broken_links_list": "Broken links in this document",
     "preview": "Markdown preview",
     "search_entry": "Find in preview",
     "search_case": "Match case",
@@ -51,8 +58,11 @@ NAMES = {
     "prefs_stylesheet_browse": "Choose a stylesheet file",
     "prefs_content_width": "Content width",
     "prefs_text_size": "Text size",
+    "prefs_zoom": "Zoom",
     "prefs_text_direction": "Text direction",
     "prefs_copy_buttons": "Show a copy button on code blocks",
+    "prefs_front_matter": "Front matter",
+    "prefs_word_count": "Show word count and reading time",
     "prefs_auto_refresh": "Update the preview automatically",
     "prefs_refresh_delay": "Wait before updating",
     "prefs_remote_images": "Load images from websites",
@@ -69,6 +79,7 @@ NAMES = {
 _MODE_ANNOUNCEMENT_NAMES = {
     Mode.PREVIEW: "mode_preview",
     Mode.SOURCE: "mode_source",
+    Mode.SPLIT: "mode_split",
 }
 
 
