@@ -19,7 +19,7 @@ def test_fragment_renders_core_markdown():
     assert "<h1" in html and "Title" in html
     assert "<strong>bold</strong>" in html
     assert "<em>italic</em>" in html
-    assert "<ul>" in html and "<ol>" in html
+    assert "<ul" in html and "<ol" in html
 
 
 def test_fragment_renders_tables_quotes_rules_and_code():
@@ -27,8 +27,8 @@ def test_fragment_renders_tables_quotes_rules_and_code():
         "| a | b |\n|---|---|\n| 1 | 2 |\n\n> quoted\n\n---\n\n"
         "`inline` and\n\n```python\nx = 1\n```\n"
     )
-    assert "<table>" in html
-    assert "<blockquote>" in html
+    assert "<table" in html
+    assert "<blockquote" in html
     assert "<hr" in html
     assert "<code>inline</code>" in html
     assert 'class="language-python"' in html

@@ -15,9 +15,12 @@ def convert():
     markdown_module = vendoring.import_markdown()
 
     def _convert(text):
+        # Without the source-line tags: these tests pin the parse, and
+        # `test_sourcelines.py` pins the tags, including that they change
+        # nothing else.
         md = markdown_module.Markdown(
             extensions=list(vendoring.MARKDOWN_EXTENSIONS)
-            + make_extensions(markdown_module)
+            + make_extensions(markdown_module, source_lines=False)
         )
         return md.convert(text)
 
@@ -1015,7 +1018,7 @@ CLEAN_FIXTURES = (
 
 def _convert_without_list_interrupt(markdown_module, text):
     """Convert with every xedown extension except this brief's."""
-    extensions = make_extensions(markdown_module)
+    extensions = make_extensions(markdown_module, source_lines=False)
     kept = [e for e in extensions if type(e).__name__ != "ListInterruptExtension"]
     # Without this, a renamed class would silently filter nothing and leave
     # the parity test below comparing a converter to itself, passing forever.
@@ -1046,7 +1049,7 @@ def test_the_edge_cases_fixture_is_the_one_document_that_changes(convert):
 
 def _convert_without_list_indentation(markdown_module, text):
     """Convert with every xedown extension except task 15's."""
-    extensions = make_extensions(markdown_module)
+    extensions = make_extensions(markdown_module, source_lines=False)
     kept = [e for e in extensions if type(e).__name__ != "ListIndentationExtension"]
     assert len(kept) == len(extensions) - 1, "ListIndentationExtension was not found"
     md = markdown_module.Markdown(extensions=list(vendoring.MARKDOWN_EXTENSIONS) + kept)
@@ -1066,3 +1069,64 @@ def test_every_fixture_renders_identically_without_the_indentation_pass(convert)
         assert convert(text) == _convert_without_list_indentation(
             markdown_module, text
         ), name
+
+
+def test_a_blank_line_between_quotes_makes_two_quotations(convert):
+    assert convert("> one\n\n> two") == (
+        "<blockquote>\n<p>one</p>\n</blockquote>\n"
+        "<blockquote>\n<p>two</p>\n</blockquote>"
+    )
+
+
+def test_an_empty_quote_line_keeps_one_quotation(convert):
+    assert convert("> one\n>\n> two") == (
+        "<blockquote>\n<p>one</p>\n<p>two</p>\n</blockquote>"
+    )
+
+
+def test_a_lazy_continuation_line_stays_in_the_quote(convert):
+    assert convert("> one\ntwo") == "<blockquote>\n<p>one\ntwo</p>\n</blockquote>"
+
+
+def test_the_quote_override_is_the_only_quote_processor():
+    # Registered under the vendored name and priority, so it replaces the
+    # vendored processor rather than running beside it.
+    markdown_module = vendoring.import_markdown()
+    md = markdown_module.Markdown(
+        extensions=list(vendoring.MARKDOWN_EXTENSIONS)
+        + make_extensions(markdown_module, source_lines=False)
+    )
+    processor = md.parser.blockprocessors["quote"]
+    assert type(processor).__name__ == "SeparateBlockQuoteProcessor"
+    assert md.parser.blockprocessors.get_index_for_name("quote") == next(
+        i
+        for i, p in enumerate(md.parser.blockprocessors)
+        if type(p).__name__ == "SeparateBlockQuoteProcessor"
+    )
+
+
+@pytest.mark.parametrize(
+    "heading, slug",
+    [
+        ("Calendar & Contacts", "calendar--contacts"),
+        ("Data Ingestion / ETL", "data-ingestion--etl"),
+        ("Café", "café"),
+        ("Hello, World!", "hello-world"),
+        ("C++ & C#", "c--c"),
+        ("under_score and-dash", "under_score-and-dash"),
+        ("Emoji 🎉 here", "emoji--here"),
+        ("Version 2.0", "version-20"),
+        ("مرحبا بالعالم", "مرحبا-بالعالم"),
+    ],
+)
+def test_heading_ids_are_githubs(heading, slug):
+    from xedown.mdext import github_slug
+
+    assert github_slug(heading) == slug
+
+
+def test_the_renderer_uses_githubs_heading_ids():
+    from xedown import renderer
+
+    html = renderer.render_fragment("## Calendar & Contacts")
+    assert 'id="calendar--contacts"' in html

@@ -9,12 +9,28 @@ MARKDOWN_SUFFIXES = (".md", ".markdown")
 class Mode(enum.Enum):
     SOURCE = "source"
     PREVIEW = "preview"
+    # Source and preview side by side, each its own scroller, kept in step.
+    SPLIT = "split"
+
+
+def shows_preview(mode):
+    """The rendered preview is on screen in `mode`, alone or beside the source."""
+    return mode is Mode.PREVIEW or mode is Mode.SPLIT
+
+
+def shows_source(mode):
+    """The Markdown source is on screen in `mode`, alone or beside the preview."""
+    return mode is Mode.SOURCE or mode is Mode.SPLIT
 
 
 # The spelling settings.json and modes.json use. `Mode.SOURCE.value` is
 # "source", which is xedown's own word for the mode; "markdown" is the
 # user's, and it is the one that reaches a file a user opens.
-MODE_SETTING_NAMES = {"preview": Mode.PREVIEW, "markdown": Mode.SOURCE}
+MODE_SETTING_NAMES = {
+    "preview": Mode.PREVIEW,
+    "markdown": Mode.SOURCE,
+    "split": Mode.SPLIT,
+}
 
 
 def mode_from_setting(value):
@@ -31,7 +47,10 @@ def mode_from_setting(value):
 
 def setting_name(mode):
     """The name `mode` is stored under."""
-    return "markdown" if mode is Mode.SOURCE else "preview"
+    for name, candidate in MODE_SETTING_NAMES.items():
+        if candidate is mode:
+            return name
+    return "preview"
 
 
 def is_markdown_path(path):
@@ -39,6 +58,11 @@ def is_markdown_path(path):
     if not path:
         return False
     return os.path.splitext(path)[1].lower() in MARKDOWN_SUFFIXES
+
+
+def toggled(mode):
+    """The mode Toggle Markdown Preview switches `mode` to. See `toggle`."""
+    return Mode.PREVIEW if mode is Mode.SOURCE else Mode.SOURCE
 
 
 class DocumentState:
@@ -51,14 +75,27 @@ class DocumentState:
         self.preview_stale = True
 
     def toggle(self):
-        self.mode = Mode.SOURCE if self.mode is Mode.PREVIEW else Mode.PREVIEW
+        """Flip whether the preview is showing.
+
+        From side by side, where it is, that means the source alone: the
+        toggle hides the preview, it never adds one beside the source.
+        """
+        self.mode = toggled(self.mode)
         return self.mode
 
     def store_scroll(self, mode, value):
+        """Remember one surface's scroll fraction. Side by side keeps both,
+        so the caller stores each surface by its own mode."""
         if mode is Mode.PREVIEW:
             self.preview_scroll = value
-        else:
+        elif mode is Mode.SOURCE:
             self.source_scroll = value
+        else:
+            raise ValueError(f"{mode!r} is not a single surface")
 
     def scroll_for(self, mode):
-        return self.preview_scroll if mode is Mode.PREVIEW else self.source_scroll
+        if mode is Mode.PREVIEW:
+            return self.preview_scroll
+        if mode is Mode.SOURCE:
+            return self.source_scroll
+        raise ValueError(f"{mode!r} is not a single surface")

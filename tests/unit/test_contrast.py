@@ -47,6 +47,12 @@ SEMANTIC_PAIRS = (
     # nothing about the other.
     ("--xedown-focus-ring", "--xedown-code-bg", a11y.FOCUS_RING_MINIMUM),
     ("--xedown-selection-fg", "--xedown-selection-bg", 4.5),
+    # An alert's title is text in the kind's colour, on the page.
+    ("--xedown-alert-note", "--xedown-bg", 4.5),
+    ("--xedown-alert-tip", "--xedown-bg", 4.5),
+    ("--xedown-alert-important", "--xedown-bg", 4.5),
+    ("--xedown-alert-warning", "--xedown-bg", 4.5),
+    ("--xedown-alert-caution", "--xedown-bg", 4.5),
 )
 
 # Checked only where a theme declares them.

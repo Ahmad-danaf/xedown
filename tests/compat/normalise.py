@@ -26,7 +26,7 @@ _VOID_TAGS = frozenset({"br", "hr", "img", "input", "col"})
 # them is not charity to xedown -- an `id` the toc extension generates is
 # not a compatibility claim, and triaging thirty of them per document would
 # bury the findings that matter.
-_IGNORED_ATTRIBUTES = frozenset({"id"})
+_IGNORED_ATTRIBUTES = frozenset({"id", "data-source-line"})
 
 # Class tokens that are xedown's own machinery rather than document
 # content. `language-*` is deliberately NOT here: a code block losing its

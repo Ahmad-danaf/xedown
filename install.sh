@@ -2,7 +2,7 @@
 # Installs xedown into your xed plugins directory.
 #
 #   ./install.sh                       # from this checkout, or a sibling archive
-#   ./install.sh --from xedown-1.0.0.tar.gz
+#   ./install.sh --from xedown-1.1.0.tar.gz
 #   ./install.sh --enable              # also switch the plugin on
 #   ./install.sh --no-enable           # never ask about switching it on
 #   ./install.sh --force               # install despite a failed requirement

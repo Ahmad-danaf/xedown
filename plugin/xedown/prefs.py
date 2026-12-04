@@ -80,7 +80,11 @@ GROUPS = (
                     "Only affects files you open from now on. A tab already "
                     "open is never switched."
                 ),
-                choices=(("preview", "Preview"), ("markdown", "Markdown source")),
+                choices=(
+                    ("preview", "Preview"),
+                    ("markdown", "Markdown source"),
+                    ("split", "Side by side"),
+                ),
             ),
             Row(
                 settings.REMEMBER_MODE_PER_FILE,
@@ -130,6 +134,19 @@ GROUPS = (
                 page_step=4,
             ),
             Row(
+                settings.PREVIEW_ZOOM,
+                NUMBER,
+                "prefs_zoom",
+                help_text=(
+                    "Scales the whole preview, images included, on top of the "
+                    "text size. In the preview, Ctrl+scroll or Ctrl+= and "
+                    "Ctrl+- change it, and Ctrl+0 sets it back to 100%."
+                ),
+                unit="%",
+                step=10,
+                page_step=50,
+            ),
+            Row(
                 settings.TEXT_DIRECTION,
                 CHOICE,
                 "prefs_text_direction",
@@ -145,6 +162,30 @@ GROUPS = (
                 ),
             ),
             Row(settings.CODE_COPY_BUTTONS, SWITCH, "prefs_copy_buttons"),
+            Row(
+                settings.FRONT_MATTER,
+                CHOICE,
+                "prefs_front_matter",
+                help_text=(
+                    "The block between --- lines at the top of a file, which "
+                    "site generators such as Jekyll, Hugo and Obsidian read. "
+                    "Applies to the preview, printing and export."
+                ),
+                choices=(
+                    ("folded", "One line that opens to the fields"),
+                    ("shown", "Show the fields"),
+                    ("hidden", "Hide it"),
+                ),
+            ),
+            Row(
+                settings.WORD_COUNT,
+                SWITCH,
+                "prefs_word_count",
+                help_text=(
+                    "On the mode bar while the preview is showing. Code "
+                    "blocks and web addresses are not counted."
+                ),
+            ),
         ),
     ),
     Group(

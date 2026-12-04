@@ -160,8 +160,18 @@ def test_stylesheet_protects_code_with_explicit_ltr_isolation(preview_css):
         ), f"{selector} must declare unicode-bidi: isolate"
 
 
+# An inline SVG icon has to name its namespace, and the SVG namespace is
+# spelled as an http URL. It is an identifier, never fetched; exactly this
+# declaration is set aside before the scan, so any other URL still fails.
+SVG_NAMESPACE_DECLARATION = "xmlns='http://www.w3.org/2000/svg'"
+
+
+def _without_svg_namespace(text):
+    return text.replace(SVG_NAMESPACE_DECLARATION, "")
+
+
 def test_resources_reference_nothing_remote(preview_css, preview_js):
-    for text in (preview_css, preview_js):
+    for text in (_without_svg_namespace(preview_css), preview_js):
         assert "http://" not in text
         assert "https://" not in text
         assert "//cdn" not in text
@@ -174,6 +184,7 @@ def test_script_exposes_the_host_interface(preview_js):
         "getScroll",
         "scrollToAnchor",
         "setMetrics",
+        "setWrapped",
         "window.xedown",
     ):
         assert symbol in preview_js
@@ -220,7 +231,7 @@ def test_our_stylesheets_reference_nothing_remote(name):
     # The vendored highlight stylesheets are deliberately excluded: they are
     # the vendoring script's output and carry a project URL in their licence
     # header, exactly as the highlight bundle does.
-    css = vendoring.read_resource(name)
+    css = _without_svg_namespace(vendoring.read_resource(name))
     assert "http://" not in css
     assert "https://" not in css
     assert "@import" not in css
@@ -482,6 +493,14 @@ _FOUR_VALUE_SHORTHANDS = frozenset({"padding", "margin", "inset", "border-width"
 # (selector, property) -> why this one may stay physical. Every entry is a
 # square box being drawn, not a layout being aligned to a side.
 _PHYSICAL_BY_DESIGN = {
+    (".xedown-code-block::before", "left"): (
+        "the fade covers code cut off at <pre>'s left edge, and <pre> is "
+        "pinned left-to-right in every document, so its hidden side is "
+        "physical"
+    ),
+    (".xedown-code-block::after", "right"): (
+        "the counterpart fade at <pre>'s physical right edge"
+    ),
     ('li.task-list-item > input[type="checkbox"]:checked::after', "left"): (
         "the tick is centred inside a square box, not aligned to either side"
     ),
@@ -742,3 +761,51 @@ def test_new_element_styling_introduces_no_new_custom_property(preview_css):
             )
         )
         assert used <= declared, f"{theme} is missing {used - declared}"
+
+
+# --- Code blocks with long lines --------------------------------------------
+
+
+def test_highlighted_code_never_scrolls_inside_pre(preview_css):
+    # The vendored highlight theme gives `pre code.hljs` its own horizontal
+    # scrollbar, so a highlighted block scrolled on <code> while a plain one
+    # scrolled on <pre>. The overflow cue reads <pre>, so <pre> must be the
+    # one scroller for every block.
+    bodies = _rule_bodies_for(preview_css, "pre code.hljs")
+    assert any(re.search(r"overflow-x:\s*visible", body) for body in bodies)
+
+
+def test_code_hint_is_never_selected(preview_css):
+    bodies = _rule_bodies_for(preview_css, ".xedown-code-hint")
+    assert any(re.search(r"(?<!-webkit-)user-select:\s*none", b) for b in bodies)
+
+
+def test_code_hint_is_excluded_from_find(preview_js):
+    # Find must not count "more characters" or "Wrap lines" as document text.
+    reject = re.search(r"acceptNode:.*?FILTER_REJECT", preview_js, re.DOTALL)
+    assert reject is not None
+    assert "HINT_CLASS" in reject.group(0)
+    assert 'var HINT_CLASS = "xedown-code-hint";' in preview_js
+
+
+def test_wrap_state_survives_a_body_swap(preview_js):
+    # Typing re-renders the body every quarter second; a block the reader
+    # wrapped must not snap back on every keystroke.
+    decorate = re.search(
+        r"function decorate\(root\) \{.*?\n  \}", preview_js, re.DOTALL
+    )
+    assert decorate is not None
+    assert "watchCodeBlocks(root)" in decorate.group(0)
+    assert "wrappedBlocks" in preview_js
+
+
+def test_code_hint_copy_is_exact(preview_js):
+    for text in ("more characters", "more character", "Wrap lines", "Unwrap"):
+        assert text in preview_js
+
+
+def test_wrapped_blocks_are_reported_to_the_host(preview_js):
+    # A full page load starts a fresh script; only the host can carry the
+    # reader's wrapped blocks across one.
+    assert 'type: "wrap"' in preview_js
+    assert "setWrapped: setWrapped" in preview_js

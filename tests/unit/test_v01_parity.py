@@ -97,6 +97,25 @@ ADDITIONS = {
     ".xedown-code-block:hover > .xedown-copy",
     ".xedown-copy:focus-visible",
     "@media (hover: none) .xedown-copy",
+    # Long lines in code blocks. Every one of these matches only a class or
+    # element preview.js adds once a block overflows or the reader wraps it;
+    # v0.1 produced neither, and a block that fits still gets none of them.
+    ".xedown-code-block::before",
+    ".xedown-code-block::after",
+    ".xedown-code-block.xedown-more-left::before",
+    ".xedown-code-block.xedown-more-right::after",
+    "@media (prefers-reduced-motion: reduce) .xedown-code-block::before",
+    "@media (prefers-reduced-motion: reduce) .xedown-code-block::after",
+    ".xedown-overflowing > pre",
+    ".xedown-wrapped > pre",
+    ".xedown-code-hint",
+    ".xedown-code-hint[hidden]",
+    ".xedown-code-hint-sep",
+    ".xedown-code-wrap",
+    ".xedown-code-wrap:hover",
+    ".xedown-code-wrap:focus-visible",
+    ".xedown-wrapped pre code",
+    ".xedown-line",
     # v0.1 emitted no `dir` attribute anywhere, so a rule scoped to
     # .xedown-document[dir="rtl"] cannot match anything a v0.1 page produced.
     '.xedown-document[dir="rtl"] .footnote a[href^="#fnref"]',
@@ -172,6 +191,46 @@ DELIBERATE_REMOVALS = {
 # this guard exists to prevent is a preview moving *silently*, not a preview
 # moving at all.
 DELIBERATE_SELECTORS = {
+    "@keyframes xedown-viewer-in from": "an image the column has shrunk, opened full size over a dimmed page",
+    "@keyframes xedown-viewer-in to": "an image the column has shrunk, opened full size over a dimmed page",
+    "@media (prefers-reduced-motion: reduce) .xedown-image-viewer": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-footnote-tip": "a footnote's text, previewed beside its reference",
+    ".xedown-footnote-tip[hidden]": "a footnote's text, previewed beside its reference",
+    ".xedown-footnote-tip > div > :first-child": "a footnote's text, previewed beside its reference",
+    ".xedown-footnote-tip > div > :last-child": "a footnote's text, previewed beside its reference",
+    "img.xedown-zoomable": "an image the column has shrunk, opened full size over a dimmed page",
+    "img.xedown-zoomable:focus-visible": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-image-viewer": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-image-viewer:focus-visible": "an image the column has shrunk, opened full size over a dimmed page",
+    ".xedown-image-viewer-image": "an image the column has shrunk, opened full size over a dimmed page",
+    ".front-matter > details": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter summary": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter table": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter tr": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter :is(th, td)": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter th": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".front-matter td": "a document's front matter, shown as one quiet line that opens to its fields",
+    ".markdown-alert": (
+        "GitHub alerts (> [!NOTE] and its siblings) are a callout with a "
+        "bar in the kind's colour; v0.1 showed the marker as quote text"
+    ),
+    ".markdown-alert > :last-child": "an alert's last block ends flush",
+    ".markdown-alert-title": "an alert's title names its kind, in its colour",
+    ".markdown-alert-title::before": "the icon before an alert's title",
+    ".markdown-alert-note": "the note alert's colour and icon",
+    ".markdown-alert-tip": "the tip alert's colour and icon",
+    ".markdown-alert-important": "the important alert's colour and icon",
+    ".markdown-alert-warning": "the warning alert's colour and icon",
+    ".markdown-alert-caution": "the caution alert's colour and icon",
+    ".xedown-copy-room > pre": (
+        "the copy button covered the first line of a block whose code "
+        "reached under it; such a block is given room above its code"
+    ),
+    ":is(td, th) :is(code, a)": (
+        "a long unbroken token in a cell (a data: URI, a path) widened its "
+        "column to the whole token, pushing the table past the edge and "
+        "squeezing the other columns into tall thin rows"
+    ),
     'li.task-list-item > input[type="checkbox"]:checked': (
         "brief 5: a drawn checkbox fills the box itself"
     ),
@@ -194,6 +253,35 @@ DELIBERATE_SELECTORS = {
 # DELIBERATE_SELECTORS, at declaration rather than selector granularity.
 DELIBERATE_DECLARATIONS = {
     ("li.task-list-item", "position"): "anchor the checkbox to the task item",
+    ("h1", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h2", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h3", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h4", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h5", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("h6", "scroll-margin-top"): (
+        "outline: a heading jumped to lands a little below the top edge; "
+        "it moves nothing until something scrolls to it"
+    ),
+    ("pre code.hljs", "overflow-x"): (
+        "the vendored highlight theme gave a highlighted <code> its own "
+        "scrollbar, so highlighted and plain blocks scrolled on different "
+        "elements; <pre> is now the one scroller, which the long-line cue reads"
+    ),
     ('li.task-list-item > input[type="checkbox"]', "position"): (
         "keep the checkbox out of text flow and its tick anchored to the box"
     ),
