@@ -57,6 +57,24 @@ def test_ordinary_list_items_are_untouched(convert):
     assert "plain item" in html
 
 
+def test_loose_task_list_items_become_checkboxes(convert):
+    html = convert("- [ ] first\n\n- [x] second")
+    assert 'class="task-list"' in html
+    assert html.count('class="task-list-item"') == 2
+    assert html.count("<input") == 2
+    assert html.count('checked="checked"') == 1
+    assert "[ ]" not in html
+    assert "[x]" not in html
+    assert "<p>first</p>" in html
+    assert "<p>second</p>" in html
+
+
+def test_task_marker_in_a_later_paragraph_is_left_as_text(convert):
+    html = convert("- intro\n\n  [ ] not a task")
+    assert "<input" not in html
+    assert "[ ] not a task" in html
+
+
 def test_tabs_inside_fenced_code_are_preserved_verbatim(convert):
     # CommonMark keeps a fenced block's content exactly, but the vendored
     # pipeline runs `normalize_whitespace` (expandtabs onto four-column
