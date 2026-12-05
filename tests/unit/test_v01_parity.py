@@ -78,6 +78,17 @@ SUBSTITUTIONS = {
         ('li.task-list-item > input[type="checkbox"]', "margin"),
         "0",
     ),
+    # v0.1's .95em was of the control's own fixed 13px font, so the box never
+    # grew with the text. The box now takes the item's font (16px here), and
+    # .77em of it is the same 12.3px at the default size.
+    ('li.task-list-item > input[type="checkbox"]', "width"): (
+        ('li.task-list-item > input[type="checkbox"]', "width"),
+        ".77em",
+    ),
+    ('li.task-list-item > input[type="checkbox"]', "height"): (
+        ('li.task-list-item > input[type="checkbox"]', "height"),
+        ".77em",
+    ),
     # v0.1 capped every table at the container width, which meant a wide
     # table was compressed instead of scrolling inside its own wrapper.
     ("table", "width"): (("table", "width"), "auto"),
@@ -319,7 +330,11 @@ DELIBERATE_DECLARATIONS = {
         "put the checkbox on the leading edge in both text directions"
     ),
     ('li.task-list-item > input[type="checkbox"]', "inset-block-start"): (
-        "retain the original checkbox's offset from the first line"
+        "centre the checkbox on the first line in every theme"
+    ),
+    ('li.task-list-item > input[type="checkbox"]', "font"): (
+        "a form control does not inherit the page font; the box is sized in "
+        "the item's, so it grows with the text-size setting"
     ),
     ('li.task-list-item > input[type="checkbox"]', "-webkit-appearance"): (
         "brief 5: drawn, not native"

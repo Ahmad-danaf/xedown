@@ -6,6 +6,16 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Task-list checkboxes grow with the text-size setting. They were sized from
+  WebKit's fixed 13px control font, so above the default size the box stayed
+  small, sat near the top of the line and drifted away from its text. The box
+  is now sized in the item's own font and centred on the first line in every
+  theme; at the default size it looks as before. Centring uses the `lh`
+  unit, so a WebKitGTK older than 2.40 still scales the box but does not
+  centre it.
+
 ## [1.1.1] - 2026-12-04
 
 ### Fixed

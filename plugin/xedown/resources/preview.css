@@ -183,8 +183,8 @@ a:focus-visible {
 
 ul.task-list { list-style: none; padding-inline-start: 1.2em; }
 /* Keep the text and inline markup in the same line formatting context. The
-   gutter is the box plus the old flex gap of .55em: the box's .95em is of
-   the control's own 13px font, not the item's, so 1.3em rather than 1.5em. */
+   gutter is the box's .77em plus a gap of .53em, both in the item's own
+   font, so box and gap grow with the text size together. */
 li.task-list-item {
   display: block;
   position: relative;
@@ -204,17 +204,24 @@ li.task-list-item {
    --xedown-link on --xedown-bg below, the same gated pair at the same
    4.5:1. */
 li.task-list-item > input[type="checkbox"] {
+  /* A form control does not inherit the page's font: WebKit gives it a
+     fixed 13px one, so every em below would stay the same size while the
+     text-size setting grew the text beside it. Inheriting the item's font
+     makes the box, its offset and the tick scale with the text, and brings
+     the item's line-height along for the 1lh below. */
+  font: inherit;
   position: absolute;
   inset-inline-start: 0;
-  inset-block-start: .45em;
+  /* Centred on the first line, whatever the theme's line-height. */
+  inset-block-start: calc((1lh - .77em) / 2);
   margin: 0;
-  width: .95em;
-  height: .95em;
+  width: .77em;
+  height: .77em;
   -webkit-appearance: none;
   appearance: none;
   background: var(--xedown-bg);
   border: 1px solid var(--xedown-muted);
-  border-radius: .2em;
+  border-radius: .16em;
   /* A disabled control is dimmed and given a "no entry" cursor by the
      browser. Both read as broken. These are read-only by design -- the
      plugin never writes to the buffer -- so they must look deliberate. */
@@ -236,11 +243,11 @@ li.task-list-item > input[type="checkbox"]:checked::after {
   position: absolute;
   left: 50%;
   top: 46%;
-  width: .2em;
-  height: .42em;
-  margin: -.26em 0 0 -.1em;
+  width: .16em;
+  height: .34em;
+  margin: -.21em 0 0 -.08em;
   border: solid var(--xedown-bg);
-  border-width: 0 .13em .13em 0;
+  border-width: 0 .105em .105em 0;
   transform: rotate(45deg);
 }
 
