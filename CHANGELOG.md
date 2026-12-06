@@ -6,6 +6,8 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.1.2] - 2026-12-06
+
 ### Fixed
 
 - Loose task lists, where blank lines separate the items, now render their

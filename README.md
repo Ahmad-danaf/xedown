@@ -36,15 +36,15 @@ an HTML allowlist under a strict content security policy.
 On Linux Mint, open a terminal and run:
 
 ```bash
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.1/xedown-1.1.1.tar.gz
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.1/install.sh
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.1/uninstall.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.2/xedown-1.1.2.tar.gz
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.2/install.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.1.2/uninstall.sh
 chmod +x install.sh uninstall.sh
-./install.sh --from xedown-1.1.1.tar.gz
+./install.sh --from xedown-1.1.2.tar.gz
 ```
 
 This downloads the three files from the
-[v1.1.1 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.1.1)
+[v1.1.2 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.1.2)
 into the current directory and installs xedown.
 
 The installer checks the runtime before replacing an existing installation
