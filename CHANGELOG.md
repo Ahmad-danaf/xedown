@@ -8,6 +8,8 @@ All notable user-facing changes are documented here. The format follows
 
 ### Fixed
 
+- Loose task lists, where blank lines separate the items, now render their
+  `[ ]` and `[x]` markers as checkboxes instead of literal text.
 - Task-list checkboxes grow with the text-size setting. They were sized from
   WebKit's fixed 13px control font, so above the default size the box stayed
   small, sat near the top of the line and drifted away from its text. The box
