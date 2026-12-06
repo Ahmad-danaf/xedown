@@ -8,7 +8,8 @@ the answer without forming one.
 
 **The comparison is of content, not of timestamps**, and that single choice is
 what makes a save from xed itself a no-op — after one, the file matches the
-buffer. No ignore-flag, no suppression window, no timing assumption. It also
+buffer, or, if the user has typed since, the text xed saved. No ignore-flag,
+no suppression window, no timing assumption. It also
 means a `touch`, a permission change, and a rebase that ends where it started
 all cost one read and no render.
 
@@ -79,12 +80,31 @@ def normalize(text, implicit_trailing_newline):
     return text
 
 
-def evaluate(disk_bytes, buffer_text, modified, charset, implicit_trailing_newline):
+def evaluate(
+    disk_bytes,
+    buffer_text,
+    modified,
+    charset,
+    implicit_trailing_newline,
+    synced_text=None,
+):
     """Return `(outcome, disk_text)`.
 
     `disk_text` is None for every outcome but `UPDATE`, where it is the
     normalised text — what the preview should render, and what a reload would
     have produced.
+
+    `synced_text` is the buffer's text as of the last moment xed and the
+    disk agreed -- the last save or load -- or None. It exists for one race:
+    xed saves (autosave, every minute by default), the user types before the
+    watcher settles, and by the time the file is read the buffer has moved
+    on. Content against the buffer then says "different, and modified", yet
+    every byte on disk is one xed wrote. A disk that still holds exactly the
+    synced text has nothing on it from anyone else, so it is `UNCHANGED`;
+    the same holds for a `touch` or a same-content rewrite under unsaved
+    edits. It is consulted only for a modified buffer: a clean buffer already
+    holds what was last saved or loaded, and if the disk differs from that,
+    showing the disk is right whatever is remembered.
 
     `UNREADABLE` is not an error condition. It is "ask again later", and the
     caller's correct response to it is to do nothing at all: no error page, no
@@ -97,5 +117,7 @@ def evaluate(disk_bytes, buffer_text, modified, charset, implicit_trailing_newli
     if text == buffer_text:
         return UNCHANGED, None
     if modified:
+        if synced_text is not None and text == synced_text:
+            return UNCHANGED, None
         return WARN, None
     return UPDATE, text

@@ -17,6 +17,13 @@ All notable user-facing changes are documented here. The format follows
   theme; at the default size it looks as before. Centring uses the `lh`
   unit, so a WebKitGTK older than 2.40 still scales the box but does not
   centre it.
+- The *This file changed on disk* bar no longer appears while you type in a
+  file xed is autosaving. If a keystroke landed in the moment between xed's
+  own save and xedown checking the file, xedown mistook its own editor's
+  save for another program's and kept the bar up until the next autosave.
+  A `touch`, or a program rewriting the file with the same content, under
+  unsaved edits no longer raises it either. A real change from another
+  program still does.
 
 ## [1.1.1] - 2026-12-04
 
