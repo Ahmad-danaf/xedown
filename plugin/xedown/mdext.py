@@ -853,17 +853,29 @@ def make_extensions(
         def _convert_item(self, item):
             text = item.text or ""
             match = _TASK_MARKER.match(text)
+            holder = item
             if match is None:
-                return False
+                # A loose list wraps each item's first block in a paragraph,
+                # so the marker is in that paragraph rather than item.text.
+                # Only the first paragraph counts: a marker in a later block
+                # is ordinary text.
+                if text.strip() or not len(item) or item[0].tag != "p":
+                    return False
+                holder = item[0]
+                text = holder.text or ""
+                match = _TASK_MARKER.match(text)
+                if match is None:
+                    return False
             checkbox = Element("input")
             checkbox.set("type", "checkbox")
             checkbox.set("disabled", "disabled")
             if match.group(1) in ("x", "X"):
                 checkbox.set("checked", "checked")
             remainder = text[match.end() :]
-            item.text = ""
+            holder.text = remainder if holder is not item else ""
             item.insert(0, checkbox)
-            checkbox.tail = remainder
+            if holder is item:
+                checkbox.tail = remainder
             self._add_class(item, "task-list-item")
             return True
 

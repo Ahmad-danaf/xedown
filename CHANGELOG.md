@@ -6,6 +6,11 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Loose task lists, where blank lines separate the items, now render their
+  `[ ]` and `[x]` markers as checkboxes instead of literal text.
+
 ## [1.1.1] - 2026-12-04
 
 ### Fixed
