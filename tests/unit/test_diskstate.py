@@ -63,14 +63,63 @@ def test_absent_bytes_are_unreadable():
 def test_a_save_from_xed_reads_as_unchanged():
     """xed appends the implicit trailing newline it stripped on load.
 
-    This single case is what makes "saving the file from xed itself must not
-    be mistaken for an external change" true with no ignore-flag, no
-    suppression window, and no timing assumption anywhere in the plugin.
+    This case, with the user typing nothing after the save, is what makes
+    "saving the file from xed itself must not be mistaken for an external
+    change" true with no ignore-flag, no suppression window, and no timing
+    assumption anywhere in the plugin. The user typing again before the
+    watcher settles is the next test's case, settled by `synced_text`.
     """
     buffer_text = "# Notes\n\nA paragraph."
     on_disk = (buffer_text + "\n").encode("utf-8")
     outcome, _ = diskstate.evaluate(on_disk, buffer_text, False, "UTF-8", True)
     assert outcome == diskstate.UNCHANGED
+
+
+def test_typing_after_xeds_own_save_is_not_an_external_change():
+    """The autosave race: xed writes, the user types before the watcher settles.
+
+    By the time the file is compared the buffer has moved on, so content
+    alone says "different, and modified" -- yet every byte on disk is one
+    xed wrote. The text xed last saved is what tells the two apart.
+    """
+    saved = "# Notes"
+    outcome, text = diskstate.evaluate(
+        b"# Notes\n", "# Notes, more", True, "UTF-8", True, synced_text=saved
+    )
+    assert outcome == diskstate.UNCHANGED
+    assert text is None
+
+
+def test_another_writer_still_warns_after_a_save():
+    outcome, _ = diskstate.evaluate(
+        b"# Rewritten\n", "# Notes, more", True, "UTF-8", True, synced_text="# Notes"
+    )
+    assert outcome == diskstate.WARN
+
+
+def test_synced_text_is_compared_after_normalisation():
+    """A CRLF file xed saved is still xed's own write."""
+    outcome, _ = diskstate.evaluate(
+        b"a\r\nb\r\n", "a\nb!", True, "UTF-8", True, synced_text="a\nb"
+    )
+    assert outcome == diskstate.UNCHANGED
+
+
+def test_synced_text_does_not_hide_a_change_from_a_clean_buffer():
+    """A clean buffer holds what was last saved or loaded; if the disk text
+    differs from it, rendering the disk is right whatever is remembered."""
+    outcome, text = diskstate.evaluate(
+        b"# Old\n", "# Loaded", False, "UTF-8", True, synced_text="# Old"
+    )
+    assert outcome == diskstate.UPDATE
+    assert text == "# Old"
+
+
+def test_without_synced_text_a_modified_buffer_still_warns():
+    outcome, _ = diskstate.evaluate(
+        b"# Notes\n", "# Notes, more", True, "UTF-8", True, synced_text=None
+    )
+    assert outcome == diskstate.WARN
 
 
 # --- normalisation: the implicit trailing newline ----------------------

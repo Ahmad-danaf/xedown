@@ -181,6 +181,12 @@ class TabController:
         # it means, and `_on_document_saved`/`_on_document_loaded` for the two
         # events that clear it.
         self._disk_text = None
+        # The buffer's text at the last save or load: the last moment xed and
+        # the disk are known to have agreed. Handed to `diskstate.evaluate`
+        # so xed's own write, settling after the user has typed again, is not
+        # mistaken for somebody else's. Kept only while a watch runs; see
+        # `_remember_synced_text`.
+        self._synced_text = None
         self._watch = None
         self._watch_external = True
         # Work that arrived while xed was mid-load or mid-save, waiting for
@@ -1567,12 +1573,32 @@ class TabController:
             return
         self._watch = FileWatch(path, self._on_file_settled)
         self._watch.start()
+        # A clean buffer is what was last loaded or saved, so it is the synced
+        # text. One with edits is not, and nothing better is known.
+        self._synced_text = None
+        if not self.document.get_modified():
+            self._synced_text = self._buffer_text()
 
     def _stop_watch(self):
-        """Drop the watch and its pending timer. Idempotent."""
+        """Drop the watch, its pending timer and the synced text. Idempotent.
+
+        The synced text goes with the watch: nothing reads it without one,
+        and kept across a gap it could be stale when watching resumes.
+        """
         if self._watch is not None:
             self._watch.stop()
             self._watch = None
+        self._synced_text = None
+
+    def _remember_synced_text(self):
+        """Note the buffer as the text now on disk, after a save or load.
+
+        Only while watching: a tab xedown does not watch -- not Markdown,
+        never saved, or `watch_external_changes` off -- keeps no copy of its
+        buffer.
+        """
+        if self._watch is not None:
+            self._synced_text = self._buffer_text()
 
     def _document_charset(self):
         """The document's own encoding name, or None if xed has not set one."""
@@ -1932,6 +1958,7 @@ class TabController:
             self.document.get_modified(),
             self._document_charset(),
             self.document.get_implicit_trailing_newline(),
+            synced_text=self._synced_text,
         )
         if outcome == diskstate.WARN:
             self._show_external_change_bar()
@@ -2223,13 +2250,20 @@ class TabController:
         the preview back to the top. It can still be when a never-built tab
         becomes eligible (Save As to a .md name), or leave a debounced change
         unrendered.
+
+        The buffer is remembered as the synced text: xed emits `saved` in the
+        same callback that ends the save, and the view is not editable while
+        saving, so it is exactly the text that was written.
         """
         if not self._built:
             GLib.idle_add(self._build_if_markdown)
             return
+        self._remember_synced_text()
         # A save reconciles buffer and disk. The monitor still fires for
-        # xed's own write and `diskstate` answers UNCHANGED, which is why this
-        # feature needs no ignore-flag anywhere.
+        # xed's own write and `diskstate` answers UNCHANGED -- against the
+        # buffer, or against `_synced_text` when the user has typed again
+        # before the watcher settled -- which is why this feature needs no
+        # ignore-flag anywhere.
         self._disk_text = None
         self._dismiss_external_bar()
         path = self._document_path()
@@ -2263,6 +2297,7 @@ class TabController:
         if not self._built:
             GLib.idle_add(self._build_if_markdown)
             return
+        self._remember_synced_text()
         self._disk_text = None
         self._dismiss_external_bar()
         # No watch repoint: `loaded` fires for a revert or reload, which
