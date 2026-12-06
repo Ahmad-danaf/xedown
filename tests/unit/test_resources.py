@@ -385,6 +385,14 @@ def test_task_list_inline_markup_stays_in_normal_flow(preview_css):
     )
 
 
+def test_task_list_checkboxes_scale_with_the_text_size(preview_css):
+    # A form control does not inherit the page font: WebKit gives it a fixed
+    # 13px one, so a box sized in em stayed 12px while the text-size setting
+    # grew the text beside it. The box must take the item's font.
+    bodies = _rule_bodies_for(preview_css, 'li.task-list-item > input[type="checkbox"]')
+    assert any("font: inherit" in body for body in bodies)
+
+
 def test_task_list_checkboxes_are_drawn_rather_than_native(preview_css):
     bodies = _rule_bodies_for(preview_css, 'li.task-list-item > input[type="checkbox"]')
     assert any("appearance" in body and "none" in body for body in bodies)
