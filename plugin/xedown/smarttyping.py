@@ -225,3 +225,21 @@ def tab(line, col, lines_above, outdent):
     else:
         cursor = len(new_indent)
     return Edit(0, old, new_indent, cursor)
+
+
+def wrap(char, line, sel_start, sel_end):
+    """Put `char` on both sides of a selection inside `line`, or None.
+
+    The selection stays on the original text, so pressing the key again
+    doubles the mark: `*word*` then `**word**`.
+    """
+    if char not in WRAP_CHARS or sel_start >= sel_end:
+        return None
+    text = char + line[sel_start:sel_end] + char
+    return Edit(
+        sel_start,
+        sel_end,
+        text,
+        sel_end + 2,
+        selection=(sel_start + 1, sel_end + 1),
+    )

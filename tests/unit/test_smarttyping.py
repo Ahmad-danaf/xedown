@@ -200,3 +200,43 @@ def test_shift_tab_moves_out_to_the_parent(above, before, after):
 )
 def test_shift_tab_falls_through(above, before):
     assert _tab(above, before, outdent=True) is None
+
+
+# --- Wrapping a selection -----------------------------------------------------
+
+
+def _wrap_times(char, line, start, end, times):
+    for _ in range(times):
+        edit = smarttyping.wrap(char, line, start, end)
+        line = line[: edit.start] + edit.text + line[edit.end :]
+        start, end = edit.selection
+    return line, (start, end)
+
+
+def test_wrap_keeps_the_selection_on_the_original_text():
+    edit = smarttyping.wrap("*", "a word b", 2, 6)
+    assert _apply("a word b", edit) == "a *word*| b"
+    assert edit.selection == (3, 7)
+
+
+@pytest.mark.parametrize(
+    "char, times, expected, selection",
+    [
+        ("*", 2, "a **word** b", (4, 8)),
+        ("*", 3, "a ***word*** b", (5, 9)),
+        ("_", 1, "a _word_ b", (3, 7)),
+        ("`", 1, "a `word` b", (3, 7)),
+        ("~", 2, "a ~~word~~ b", (4, 8)),
+    ],
+)
+def test_wrap_repeats(char, times, expected, selection):
+    assert _wrap_times(char, "a word b", 2, 6, times) == (expected, selection)
+
+
+@pytest.mark.parametrize("char, start, end", [("x", 2, 6), ("*", 3, 3), ("**", 2, 6)])
+def test_wrap_falls_through(char, start, end):
+    assert smarttyping.wrap(char, "a word b", start, end) is None
+
+
+def test_wrap_chars():
+    assert smarttyping.WRAP_CHARS == frozenset("*_`~")
