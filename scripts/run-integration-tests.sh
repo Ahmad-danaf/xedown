@@ -200,7 +200,9 @@ cp -r "$ROOT/tests/integration/leakcheck" "$PLUGIN_DIR/"
 printf '# Sample\n\nText with **bold**.\n\n- [ ] task\n' > "$SAMPLE"
 
 SAVED_PLUGINS="$(gsettings get org.x.editor.plugins active-plugins)"
-gsettings set org.x.editor.plugins active-plugins "['xedown', 'xedown_probe']"
+# bracketcompletion too: smart typing shares the source view's key presses
+# with it, and the smart-bracket-* checks prove the two coexist.
+gsettings set org.x.editor.plugins active-plugins "['xedown', 'xedown_probe', 'bracketcompletion']"
 
 echo "==> Launching xed under the probe"
 # XEDOWN_PROBE_TMPDIR nests the probe's own fixture files under $WORKDIR, so
