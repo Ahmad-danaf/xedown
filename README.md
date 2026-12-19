@@ -1,8 +1,8 @@
 # xedown — Markdown preview and smart typing for xed
 
-**xedown adds a Markdown preview to xed, the Linux Mint text editor. Read the
-rendered document, edit its source, or see both side by side, in the same
-tab.**
+**xedown is a Markdown preview plugin for xed, the Linux Mint text editor.
+Read the rendered document, edit its source, or see both side by side, in the
+same tab.**
 
 ![xedown side by side: typing a list in the Markdown source, the next item and a nested item appearing on Enter and Tab, and a word made bold, with the preview updating as each key is pressed](docs/assets/xedown-demo.gif)
 
@@ -168,16 +168,18 @@ exporting are in its *File* menu, above xed's own *Print*.
 - xedown supports selected GitHub-flavored Markdown behavior, not full GFM.
 - Keeping your place across a switch, and keeping the split panes in step, is
   exact at block boundaries and estimated inside a long paragraph, list or
-  table.
+  table; a block of raw HTML is placed by the blocks around it.
 - Smart typing is the one way xedown writes to your document, and only as the
   direct result of a key you press. Where `~` or `` ` `` is a dead key,
   typing it over a selection does not wrap it.
 - Printouts and PDFs have no page numbers or running headers.
 - A formatted copy can be pasted only while xed is open, unless a clipboard
   manager keeps it.
-- The broken-link report checks local files and in-page anchors only.
+- The broken-link report checks local files and in-page anchors only: a link
+  to a web page, or to an anchor inside another file, is never checked.
 - An exported web page embeds local images; a web image keeps its address only
-  when remote images are allowed for that document.
+  when remote images are allowed for that document, and links to other local
+  files stay relative, as you wrote them.
 - Rendering runs on xed's main thread; a requested render of a very large
   document can pause the editor.
 - The preview can follow a disk change while xed's source waits for you to
