@@ -4623,6 +4623,35 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             repr(text),
         )
 
+        # bracketcompletion keeps its saved position across a Ctrl key, so
+        # after `(` and Ctrl+End the Enter is still its to handle; consuming
+        # it would leave the next Backspace a stale position (a GTK critical
+        # in the log, and a swallowed key).
+        self._smart_set("- foo\n- bar", 5)
+        self._smart_press(Gdk.KEY_parenleft)
+        self._smart_press(Gdk.KEY_End, state=Gdk.ModifierType.CONTROL_MASK)
+        self._smart_press(Gdk.KEY_Return, Gdk.KEY_BackSpace)
+        text = self._smart_text()
+        record(
+            "smart-bracket-ctrl-end",
+            text == "- foo()\n- bar",
+            repr(text),
+        )
+
+        # An item ending in a quote still continues once the cursor has
+        # stepped past bracketcompletion's closing quote (it does not type
+        # over one, so Right is how a person leaves it).
+        self._smart_set("- say ", 6)
+        self._smart_press(
+            Gdk.KEY_quotedbl, Gdk.KEY_h, Gdk.KEY_i, Gdk.KEY_Right, Gdk.KEY_Return
+        )
+        text = self._smart_text()
+        record(
+            "smart-continues-after-a-closed-quote",
+            text == '- say "hi"\n- ',
+            repr(text),
+        )
+
         record(
             "smart-toggle-shown-in-markdown",
             controller.modebar.smart_typing_button.get_visible(),
@@ -4645,16 +4674,25 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         self._schedule(500, self.step_smart_plain)
         return False
 
-    def step_smart_plain(self):
+    def step_smart_plain(self, attempt=0):
         document = self._plain_tab.get_document()
+        view = self._plain_tab.get_view()
+        self.window.set_active_tab(self._plain_tab)
+        view.grab_focus()
+        if not view.has_focus() and attempt < 8:
+            self._schedule(250, lambda: self.step_smart_plain(attempt + 1))
+            return False
         document.set_text("- foo", -1)
         document.place_cursor(document.get_end_iter())
-        self._plain_tab.get_view().grab_focus()
         self._press(Gdk.KEY_Return, 0)
         text = document.get_text(
             document.get_start_iter(), document.get_end_iter(), False
         )
-        record("smart-not-markdown", text == "- foo\n", repr(text))
+        record(
+            "smart-not-markdown",
+            text == "- foo\n",
+            f"{text!r} focus={view.has_focus()} attempts={attempt}",
+        )
         document.set_modified(False)
         self.window.close_tab(self._plain_tab)
         self._schedule(500, self.step_disable_plugin)

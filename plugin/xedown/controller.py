@@ -1,5 +1,6 @@
 """Orchestrates one tab: mode bar, preview, scroll memory, refresh, teardown."""
 
+import functools
 import os
 import weakref
 
@@ -891,9 +892,15 @@ class TabController:
         | Gdk.ModifierType.META_MASK
     )
 
+    # What bracketcompletion counts as a key that leaves its state alone.
+    _BRACKET_IGNORED_MODIFIERS = (
+        Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK
+    )
+
     def _connect_smart_typing(self):
         self._completion_showing = False
         self._preedit = False
+        self._auto_pair = smarttyping.AutoPairWatch()
         self._connect(self.view, "key-press-event", self._on_source_key_press)
         self._connect(self.view, "preedit-changed", self._on_source_preedit)
         completion = self.view.get_completion()
@@ -916,8 +923,19 @@ class TabController:
         self._completion_showing = False
 
     def _on_source_key_press(self, view, event):
+        # Fed every key before any guard, so the mirror of bracketcompletion's
+        # state stays current even while smart typing is off.
+        bracket_pending = self._auto_pair_closed()
+        codepoint = Gdk.keyval_to_unicode(event.keyval)
+        buffer = self.document
+        self._auto_pair.key(
+            chr(codepoint) if codepoint else None,
+            bool(event.state & self._BRACKET_IGNORED_MODIFIERS),
+            buffer.get_iter_at_mark(buffer.get_insert()).get_offset(),
+        )
         if (
-            not self._smart_typing
+            bracket_pending
+            or not self._smart_typing
             or self._completion_showing
             or self._preedit
             or not self.is_markdown
@@ -937,6 +955,15 @@ class TabController:
             self._link.touched(splitview.SOURCE)
         return True
 
+    def _auto_pair_closed(self):
+        offset = self._auto_pair.offset
+        if offset is None:
+            return False
+        buffer = self.document
+        start = buffer.get_iter_at_offset(offset)
+        end = buffer.get_iter_at_offset(offset + 2)
+        return self._auto_pair.closed_at(buffer.get_text(start, end, True))
+
     def _smart_edit(self, event):
         """`(line number, Edit or None)` for this key, or None if it is not ours."""
         buffer = self.document
@@ -948,14 +975,14 @@ class TabController:
             if shift or has_selection:
                 return None
             line, col = self._smart_line_text(insert), insert.get_line_offset()
-            above = self._smart_lines_above(insert)
+            above = functools.partial(self._smart_lines_above, insert)
             return insert.get_line(), smarttyping.enter(line, col, above)
         if keyval in (Gdk.KEY_Tab, Gdk.KEY_KP_Tab, Gdk.KEY_ISO_Left_Tab):
             if has_selection:
                 return None
             outdent = shift or keyval == Gdk.KEY_ISO_Left_Tab
             line, col = self._smart_line_text(insert), insert.get_line_offset()
-            above = self._smart_lines_above(insert)
+            above = functools.partial(self._smart_lines_above, insert)
             return insert.get_line(), smarttyping.tab(line, col, above, outdent)
         codepoint = Gdk.keyval_to_unicode(keyval)
         if has_selection and codepoint and chr(codepoint) in smarttyping.WRAP_CHARS:
@@ -967,6 +994,7 @@ class TabController:
                 self._smart_line_text(start),
                 start.get_line_offset(),
                 end.get_line_offset(),
+                functools.partial(self._smart_lines_above, start),
             )
         return None
 

@@ -25,18 +25,23 @@ _MAX_ORDINAL_DIGITS = 9
 _ITEM_RE = re.compile(
     r"(?P<indent>[ \t]*)"
     r"(?P<quote>(?:>[ ]?)*)"
-    # The marker needs whitespace after it, or the end of the line: "-foo"
-    # is a paragraph, while a bare "-" is an empty item.
-    r"(?:(?P<marker>[-*+]|[0-9]{1,9}[.)])(?P<spacing>[ \t]+|$)"
+    # The marker needs whitespace after it. "-foo" is a paragraph, and a bare
+    # "-" may be a setext heading's underline, so neither is a list item.
+    r"(?:(?P<marker>[-*+]|[0-9]{1,9}[.)])(?P<spacing>[ \t]+)"
     r"(?P<box>\[[ xX]\] )?)?"
 )
 _THEMATIC_RE = re.compile(r"[ \t]*(?:>[ ]?)*(?:([-*_])[ \t]*)(?:\1[ \t]*){2,}$")
-_FENCE_RE = re.compile(r"[ \t]*(?:>[ ]?)*[ \t]*(?P<run>`{3,}|~{3,})(?P<rest>.*)$")
+# Each `>` group starts with `>`, so the whitespace runs cannot trade
+# characters with one another: a failed match is linear, not quadratic, on a
+# long run of spaces (the document is untrusted input).
+_FENCE_RE = re.compile(r"[ \t]*(?:>[ ]?[ \t]*)*(?P<run>`{3,}|~{3,})(?P<rest>.*)$")
 
 # What bracketcompletion leaves the cursor between right after it
 # auto-closes. Consuming a key there would leave its state stale (see the
 # design's *Coexisting with bracketcompletion*).
 _AUTO_PAIRS = frozenset({"()", "[]", "{}", '""', "''"})
+_CLOSER = {"(": ")", "[": "]", "{": "}", '"': '"', "'": "'"}
+_AUTO_OPENERS = frozenset(_CLOSER)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -109,7 +114,8 @@ def in_fence(lines_above):
     open_char = None
     open_len = 0
     for line in lines_above:
-        if "`" not in line and "~" not in line:
+        # A fence needs a run of three, so inline code is skipped unmatched.
+        if "```" not in line and "~~~" not in line:
             continue
         match = _FENCE_RE.match(line)
         if match is None:
@@ -128,6 +134,40 @@ def in_fence(lines_above):
     return open_char is not None
 
 
+class AutoPairWatch:
+    """Whether xed's bracketcompletion may still hold state from an auto-close.
+
+    It saves a position after auto-closing one of `( [ { " '` and clears it
+    on the next key it handles. A Ctrl or Alt key returns early without
+    clearing, and a mouse click never reaches it, so a cursor moved that way
+    leaves the position live. Consuming a key while it is live would leave it
+    stale for the next Backspace.
+
+    Fed every key the source view gets, this remembers the last unmodified
+    key if it was an opener, and where it was typed. It counts as pending
+    only if the matching closer now follows that opener, which is what an
+    auto-close leaves behind; a closing quote typed over an inserted one, or
+    an opener bracketcompletion declined to close, does not.
+    """
+
+    def __init__(self):
+        self.opener = None
+        self.offset = None
+
+    def key(self, char, modified, offset):
+        """Record one key press: its character (or None), Ctrl/Alt, and where."""
+        if modified:
+            return
+        if char in _AUTO_OPENERS:
+            self.opener, self.offset = char, offset
+        else:
+            self.opener = self.offset = None
+
+    def closed_at(self, chars):
+        """True if `chars`, the two characters now at `offset`, are a closed pair."""
+        return self.opener is not None and chars == self.opener + _CLOSER[self.opener]
+
+
 def after_auto_pair(line, col):
     """True when the cursor sits between a pair bracketcompletion may have closed."""
     return 0 < col < len(line) and line[col - 1 : col + 1] in _AUTO_PAIRS
@@ -143,13 +183,17 @@ def _next_marker(marker):
 
 
 def enter(line, col, lines_above):
-    """What Enter does at `col`: continue the item, end it, or None."""
+    """What Enter does at `col`: continue the item, end it, or None.
+
+    `lines_above` is called, at most once, only when the line is one Enter
+    would change: copying a large document's text is not paid on prose.
+    """
     if after_auto_pair(line, col) or is_thematic_break(line):
         return None
     item = parse_item(line)
     if item is None or col < item.text_start:
         return None
-    if in_fence(lines_above):
+    if in_fence(lines_above()):
         return None
     if not line[item.text_start :].strip():
         # An empty item ends the list. Inside a quote the quote carries on;
@@ -202,7 +246,10 @@ def tab(line, col, lines_above, outdent):
     item = parse_item(line)
     if item is None or not item.marker or item.quote:
         return None
-    if after_auto_pair(line, col) or in_fence(lines_above):
+    if after_auto_pair(line, col):
+        return None
+    lines_above = lines_above()
+    if in_fence(lines_above):
         return None
     width = _width(item.indent)
     new_indent = None
@@ -227,13 +274,15 @@ def tab(line, col, lines_above, outdent):
     return Edit(0, old, new_indent, cursor)
 
 
-def wrap(char, line, sel_start, sel_end):
+def wrap(char, line, sel_start, sel_end, lines_above):
     """Put `char` on both sides of a selection inside `line`, or None.
 
     The selection stays on the original text, so pressing the key again
     doubles the mark: `*word*` then `**word**`.
     """
     if char not in WRAP_CHARS or sel_start >= sel_end:
+        return None
+    if in_fence(lines_above()):
         return None
     text = char + line[sel_start:sel_end] + char
     return Edit(

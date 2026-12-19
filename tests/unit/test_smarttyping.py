@@ -23,7 +23,7 @@ def _apply(line, edit):
 
 def _enter(marked, above=()):
     line, col = _split(marked)
-    edit = smarttyping.enter(line, col, list(above))
+    edit = smarttyping.enter(line, col, lambda: list(above))
     return None if edit is None else _apply(line, edit)
 
 
@@ -73,6 +73,11 @@ def test_enter_on_an_empty_item_ends_it_without_a_new_line(before, after):
     "before",
     [
         "999999999. foo|",
+        "-|",
+        "*|",
+        "+|",
+        "1.|",
+        "2024.|",
         "-| foo",
         "|- foo",
         "- [|x] a",
@@ -142,7 +147,7 @@ def test_after_auto_pair():
 
 def _tab(above, marked, outdent=False):
     line, col = _split(marked)
-    edit = smarttyping.tab(line, col, list(above), outdent)
+    edit = smarttyping.tab(line, col, lambda: list(above), outdent)
     return None if edit is None else _apply(line, edit)
 
 
@@ -207,14 +212,14 @@ def test_shift_tab_falls_through(above, before):
 
 def _wrap_times(char, line, start, end, times):
     for _ in range(times):
-        edit = smarttyping.wrap(char, line, start, end)
+        edit = smarttyping.wrap(char, line, start, end, list)
         line = line[: edit.start] + edit.text + line[edit.end :]
         start, end = edit.selection
     return line, (start, end)
 
 
 def test_wrap_keeps_the_selection_on_the_original_text():
-    edit = smarttyping.wrap("*", "a word b", 2, 6)
+    edit = smarttyping.wrap("*", "a word b", 2, 6, list)
     assert _apply("a word b", edit) == "a *word*| b"
     assert edit.selection == (3, 7)
 
@@ -235,8 +240,94 @@ def test_wrap_repeats(char, times, expected, selection):
 
 @pytest.mark.parametrize("char, start, end", [("x", 2, 6), ("*", 3, 3), ("**", 2, 6)])
 def test_wrap_falls_through(char, start, end):
-    assert smarttyping.wrap(char, "a word b", start, end) is None
+    assert smarttyping.wrap(char, "a word b", start, end, list) is None
 
 
 def test_wrap_chars():
     assert smarttyping.WRAP_CHARS == frozenset("*_`~")
+
+
+def test_wrap_falls_through_inside_a_fence():
+    assert smarttyping.wrap("*", "a word b", 2, 6, lambda: ["```"]) is None
+
+
+# --- cost -----------------------------------------------------------------------
+
+
+def _quick(fn):
+    start = time.perf_counter()
+    fn()
+    return time.perf_counter() - start < 0.05
+
+
+@pytest.mark.parametrize("tail", ["`x", "~x"])
+def test_a_long_run_of_spaces_does_not_backtrack(tail):
+    line = " " * 20_000 + tail
+    assert _quick(lambda: smarttyping.in_fence([line]))
+    assert _quick(lambda: smarttyping.parse_item(line))
+    assert _quick(lambda: smarttyping.is_thematic_break(line))
+
+
+def test_in_fence_scans_100k_lines_of_inline_code_quickly():
+    lines = ["use `code` and ~tilde~ here"] * 100_000
+    assert _quick(lambda: smarttyping.in_fence(lines))
+
+
+def _never():
+    raise AssertionError("the lines above were read for a line that needs none")
+
+
+@pytest.mark.parametrize("line", ["plain prose", "- - -", "#  heading"])
+def test_enter_reads_nothing_above_a_line_it_will_not_touch(line):
+    assert smarttyping.enter(line, len(line), _never) is None
+
+
+def test_tab_reads_nothing_above_a_line_it_will_not_touch():
+    assert smarttyping.tab("plain prose", 3, _never, False) is None
+
+
+# --- bracketcompletion's pending state -------------------------------------------
+#
+# `key` takes the character, whether Ctrl/Alt was held, and the cursor offset
+# before the key; `closed_at` is given the two characters now at that offset.
+
+
+def test_an_auto_closed_opener_is_pending():
+    for opener, pair in (
+        ("(", "()"),
+        ("[", "[]"),
+        ("{", "{}"),
+        ('"', '""'),
+        ("'", "''"),
+    ):
+        watch = smarttyping.AutoPairWatch()
+        watch.key(opener, False, 7)
+        assert watch.offset == 7
+        assert watch.closed_at(pair), opener
+
+
+def test_an_opener_that_was_not_auto_closed_is_not_pending():
+    # A closing quote typed over the one bracketcompletion inserted leaves
+    # no state behind; neither does an opener it did not close.
+    watch = smarttyping.AutoPairWatch()
+    watch.key('"', False, 7)
+    assert not watch.closed_at('"\n')
+    assert not watch.closed_at('"x')
+
+
+def test_an_unmodified_key_clears_it():
+    watch = smarttyping.AutoPairWatch()
+    watch.key("(", False, 3)
+    watch.key(None, False, 4)  # an arrow, Home, End...
+    assert watch.offset is None
+    assert not watch.closed_at("()")
+
+
+def test_a_ctrl_or_alt_key_leaves_it_pending():
+    # bracketcompletion returns early on Ctrl/Alt without clearing, so
+    # Ctrl+End after an auto-close still leaves its saved position live.
+    watch = smarttyping.AutoPairWatch()
+    watch.key("(", False, 3)
+    watch.key(None, True, 4)
+    assert watch.offset == 3
+    assert watch.closed_at("()")
