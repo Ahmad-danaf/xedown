@@ -2414,6 +2414,21 @@ class TabController:
             return self._disk_text
         return self._buffer_text()
 
+    def refresh_window_actions(self):
+        """Have the window re-decide which xedown menu items are usable.
+
+        xed runs `do_update_state` when the active tab changes, which for a
+        tab opened in the background happens before this controller exists
+        (see `XedownViewActivatable.do_activate`). A load or a Save As can
+        also change whether the tab is Markdown. Without this the menu kept a
+        stale answer: greyed out on a Markdown tab.
+        """
+        window = self.view.get_toplevel()
+        activatable = getattr(window, "_xedown_window_activatable", None)
+        if activatable is not None:
+            activatable.do_update_state()
+        return False  # also used as a one-shot idle callback
+
     def _on_document_saved(self, *_args):
         """Handle a save without reloading the page.
 
@@ -2426,6 +2441,7 @@ class TabController:
         same callback that ends the save, and the view is not editable while
         saving, so it is exactly the text that was written.
         """
+        self.refresh_window_actions()
         if not self._built:
             GLib.idle_add(self._build_if_markdown)
             return
@@ -2465,6 +2481,7 @@ class TabController:
         `_preview_has_shown_content` is what separates that race from an
         ordinary revert of a tab the reader has been looking at.
         """
+        self.refresh_window_actions()
         if not self._built:
             GLib.idle_add(self._build_if_markdown)
             return

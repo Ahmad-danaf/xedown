@@ -2429,7 +2429,37 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         action = self._find_action("XedownToggleAction")
         if action is not None:
             record("menu-sensitive-on-md", action.is_sensitive())
-        self._schedule(400, self.step_error_page_setup)
+        self._schedule(400, self.step_background_md_open)
+        return False
+
+    # --- a Markdown tab opened in the background, then switched to ---------
+    # Opening several files at once (xed's command line, or a file manager)
+    # creates the others as background tabs, and switching to one runs
+    # do_update_state before its document has a location. Nothing ran it again
+    # once the load finished, so xedown's menu stayed greyed out on that tab.
+
+    def step_background_md_open(self):
+        path = os.path.join(self._tmpdir, "background.md")
+        with open(path, "w") as handle:
+            handle.write("# Opened in the background\n")
+        self._background_tab = self.window.create_tab_from_location(
+            Gio.File.new_for_path(path), None, 0, False, False
+        )
+        self.window.set_active_tab(self._background_tab)
+        self._schedule(1200, self.step_background_md_sensitivity)
+        return False
+
+    def step_background_md_sensitivity(self):
+        action = self._find_action("XedownToggleAction")
+        record(
+            "menu-sensitive-on-background-md",
+            action is not None and action.is_sensitive(),
+            f"active_is_background={self.window.get_active_tab() is self._background_tab}",
+        )
+        self.window.close_tab(self._background_tab)
+        self.window.set_active_tab(self.tab)
+        self.view.grab_focus()
+        self._schedule(600, self.step_error_page_setup)
         return False
 
     # --- an error page must be refreshable back into a document ------------

@@ -34,6 +34,9 @@ All notable user-facing changes are documented here. The format follows
   is now right, and the copy button no longer pushes the code down when it
   does not cover the first line. Both counted each tab as 8 columns while
   the block drew it at 4.
+- xedown's View-menu items, and the shortcuts that go through them such as
+  Ctrl+Shift+O, no longer stay greyed out on a Markdown tab that xed opened
+  in the background, as happens when several files are opened at once.
 
 ## [1.1.2] - 2026-12-06
 
