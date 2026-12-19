@@ -408,6 +408,12 @@ if _HOST_AVAILABLE:
             controller = TabController(self.view)
             setattr(self.view, _CONTROLLER_ATTRIBUTE, controller)
             controller.activate()
+            # xed runs the window's update_state when the active tab changes,
+            # which for a tab opened in the background (several files opened
+            # at once) is before peas activates this view: the window saw no
+            # controller and greyed xedown's menu out on a Markdown tab. Ask
+            # again now that there is one, once the view is in its window.
+            GLib.idle_add(controller.refresh_window_actions)
 
         def do_deactivate(self):
             _deactivate_view(self.view)
