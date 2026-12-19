@@ -27,6 +27,7 @@ def test_every_setting_has_the_documented_default():
         "word_count": False,
         "text_direction": "auto",
         "watch_external_changes": True,
+        "smart_typing": True,
     }
 
 
@@ -95,6 +96,11 @@ def test_an_unusable_choice_falls_back_to_the_default(given):
 @pytest.mark.parametrize("given", [True, False])
 def test_real_booleans_are_accepted(given):
     assert settings.by_name("auto_refresh").coerce(given) == (given, True)
+
+
+@pytest.mark.parametrize("given", ["off", "false", 0, None])
+def test_smart_typing_rejects_non_bool(given):
+    assert settings.by_name("smart_typing").coerce(given) == (True, False)
 
 
 @pytest.mark.parametrize("given", ["true", "false", "on", "yes", 1, 0, None])

@@ -42,6 +42,8 @@ def test_the_controls_this_brief_names_are_all_present():
         "refresh",
         "stale",
         "preview",
+        "smart_typing",
+        "prefs_smart_typing",
     ):
         assert key in a11y.NAMES, key
 
