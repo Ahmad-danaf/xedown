@@ -1,44 +1,110 @@
-# xedown — Markdown preview for xed on Linux Mint
+# xedown — Markdown preview and smart typing for xed
 
-**xedown is a Markdown preview plugin for the xed text editor on Linux Mint.**
+**xedown adds a Markdown preview to xed, the Linux Mint text editor. Read the
+rendered document, edit its source, or see both side by side, in the same
+tab.**
 
-It keeps Preview and Markdown in the same tab, so you can read a polished
-document, switch to its source, edit normally in xed, and return to the
-rendered view without opening a browser or another application.
+![xedown side by side: typing a list in the Markdown source, the next item and a nested item appearing on Enter and Tab, and a word made bold, with the preview updating as each key is pressed](docs/assets/xedown-demo.gif)
 
-It also helps you write Markdown in xed. Press Enter on a list item and the
-next bullet, number or task box is typed for you; press Tab to nest an item;
-type `*` or `` ` `` over selected text to make it italic, bold or code. This
-smart typing is on by default and one click on the mode bar turns it off.
+<p align="center"><sub>Captured from xed 3.8.9 on Linux Mint 22.3 (X11). Everything happens in one xed tab.</sub></p>
 
-The preview includes responsive themes, syntax highlighting, search, custom
-CSS, right-to-left layout, external-change watching, and privacy controls for
-remote images. Markdown is treated as untrusted content and rendered through
-an HTML allowlist under a strict content security policy.
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#keyboard-shortcuts">Shortcuts</a> ·
+  <a href="#frequently-asked-questions">FAQ</a> ·
+  <a href="docs/index.md">Documentation</a>
+</p>
 
-![xedown switching from Preview to Markdown, adding “Ready to publish”, and returning to the updated preview](docs/assets/xedown-demo.gif)
+## Preview, source, or both
 
-<p align="center"><sub>One tab, two modes. The demo was captured from the supported Linux Mint 22.3/X11 runtime.</sub></p>
+The **Preview | Markdown | Split** bar sits at the top of every Markdown tab.
 
-## Why xedown?
+- **Preview** shows the rendered document; **Markdown** is xed's own editor,
+  with everything you already use in it.
+- **Split** puts them side by side and keeps them in step: scroll either pane
+  and the other follows.
+- Switching modes keeps your place. The other side opens at the same
+  paragraph.
+- The preview updates as you type, and follows changes made outside xed by
+  git, a terminal, another editor or a coding agent.
 
-- **Stay in xed.** Preview and source occupy the same tab, one at a time or
-  side by side, scrolling together. Switching between them keeps your place:
-  the other side opens at the same paragraph.
-- **Read comfortably.** Four responsive themes follow the desktop's light or
-  dark appearance, with adjustable width and text size, and browser-style
-  zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
-- **Write Markdown faster.** Lists continue when you press Enter (bullets,
-  numbered lists, task lists and quotes), Tab and Shift+Tab nest and un-nest
-  items, and `*`, `_`, `` ` `` or `~` wrap the selected text. Every edit is
-  one Ctrl+Z away.
-- **Treat Markdown as untrusted.** Content is rebuilt through an HTML
-  allowlist and displayed under a strict content security policy.
-- **Control remote-image privacy.** Web images are blocked by default and can
-  be allowed for one tab or globally over HTTPS.
-- **Use the workflow your way.** Preview search, keyboard shortcuts, custom
-  CSS, right-to-left layout, remembered modes, and external-change watching
-  are built in.
+## Write Markdown faster
+
+In the Markdown source, xedown types the boring parts for you:
+
+- **Enter** on a list item starts the next one: `-`, `*` and `+` repeat,
+  `1.` becomes `2.`, a task item starts again as `- [ ]`, and a `>` quote
+  continues. Enter on an empty item ends the list.
+- **Tab** and **Shift+Tab** nest and un-nest an item.
+- Select text and type `*`, `_`, `` ` `` or `~` to wrap it: once for italic,
+  twice for bold.
+
+Each edit is one Ctrl+Z away, and Shift+Enter always gives a plain new line.
+Nothing happens inside fenced code or outside Markdown files, and closing
+brackets are left to xed's own Bracket Completion plugin. The **Smart typing**
+button at the right end of the mode bar turns it all off.
+
+## Find your way around long documents
+
+<p align="center">
+  <img src="docs/assets/outline.png" width="49%" alt="The Outline popover listing a document's headings, nested by level, with a filter box above them">
+  <img src="docs/assets/broken-links.png" width="49%" alt="The broken-link report: a chip on the mode bar reads 1 broken link, and its list names the link text, the missing file and why">
+</p>
+
+- **Outline** (`Ctrl+Shift+O`) lists the headings, filters them as you type,
+  and jumps to one in either mode.
+- **Broken links**: a chip on the mode bar counts links, images and
+  `#anchors` that point at nothing on this machine, and jumps to each one.
+  Web addresses are never checked.
+- **Search** the rendered text with `Ctrl+F`, with match counts and optional
+  case sensitivity.
+- `Alt+Left` takes you back after a jump. Point at a footnote to read it in
+  place; click a shrunk image to see it full size.
+
+## Comfortable to read, in light or dark
+
+<p align="center">
+  <img src="docs/assets/preview-light.png" width="49%" alt="xedown's Repository theme in the light desktop appearance">
+  <img src="docs/assets/preview-dark.png" width="49%" alt="The same document in the dark desktop appearance">
+</p>
+
+- Four themes follow the desktop's light or dark appearance. Width, text size
+  and zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`) are yours to set, and
+  a custom stylesheet goes on top.
+- Renders headings, lists, task lists, tables, blockquotes, GitHub alerts
+  (`> [!NOTE]` and the rest), footnotes, local images and fenced code with
+  syntax highlighting for 31 languages. YAML front matter folds into one line.
+- Arabic, Hebrew and mixed-language documents get the right direction
+  automatically, while code stays left-to-right.
+- Tall images are scaled, wide tables scroll on their own, and code blocks get
+  a copy button.
+- An optional word count and reading time sits on the mode bar.
+
+## Print, export and copy
+
+- Print the rendered document, or save it as a PDF.
+- Export a single, self-contained web page that keeps your theme and follows
+  the reader's light or dark setting.
+- Copy the selection or the whole document with its formatting, to paste into
+  an email, Google Docs or LibreOffice.
+
+## Private by default
+
+![A remote image blocked by default: the preview names its address, and the mode bar offers a Load button for this tab](docs/assets/remote-images-blocked.png)
+
+A document can use even an invisible image to learn that it was opened:
+loading one tells its host your IP address, roughly where you are, and when.
+So images from the web are blocked until you allow them, for one tab or for
+all.
+
+When allowed, xedown fetches them itself, over HTTPS only, never with
+credentials or from private addresses, with size limits. The preview page has
+no network access of its own, and Markdown is rebuilt through an HTML
+allowlist under a strict content security policy. Links to web pages open in
+your browser, Markdown links open in xed, and xedown asks before handing a
+possibly executable local file to the desktop. See
+[Remote images and privacy](docs/remote-images.md) and
+[SECURITY.md](SECURITY.md).
 
 ## Install
 
@@ -54,97 +120,22 @@ chmod +x install.sh uninstall.sh
 
 This downloads the three files from the
 [v1.1.2 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.1.2)
-into the current directory and installs xedown.
+and installs xedown. The installer checks your system before replacing an
+existing installation and keeps your preferences during upgrades. Markdown and
+syntax highlighting are bundled; there is no pip step.
 
-The installer checks the runtime before replacing an existing installation
-and keeps your preferences during upgrades. Markdown and syntax highlighting
-are bundled; there is no pip step.
+Open *View → Markdown Preview Settings* for themes, refreshing, images,
+direction and smart typing; every preference is described in
+[Preferences](docs/preferences.md). See [Installation](docs/installation.md)
+for required packages and manual installation, and
+[Uninstalling](docs/uninstall.md) to remove it.
 
-See [Installation](docs/installation.md) for required packages, upgrades,
-manual installation, and installer options. See
-[Uninstalling](docs/uninstall.md) to remove the plugin or purge its settings.
+### Supported system
 
-## Supported system
-
-The officially supported v1.0 runtime is the stack tested live:
-
-- Linux Mint 22.3
-- xed 3.8.9
-- Python 3.12.3
-- GTK 3.24.41 through the GTK 3.0 API
-- WebKitGTK 2.52.3 through the WebKit2 4.1 API
-- X11
-
-Python 3.10 and 3.11 run the unit suite in CI but have not been tested live
-inside xed. Nearby Mint, xed, Python, WebKitGTK, and display-server versions
-are expected to work where the required APIs exist, but remain unverified.
-The WebKit2 4.1 API is mandatory; a WebKitGTK that provides only the 4.0 API
-cannot load the plugin.
-
-See [Compatibility](docs/compatibility.md) for the evidence and the difference
-between supported, expected, and unverified configurations.
-
-## Highlights
-
-- Renders headings, emphasis, lists, task lists, tables, blockquotes,
-  GitHub alerts (`> [!NOTE]` and the rest), footnotes, attribute lists, links,
-  local images, inline code, and fenced code. YAML front matter folds into one
-  line that opens to its fields (or, by preference, shows open or hides).
-- Bundles syntax highlighting for 31 common languages; unknown fences remain
-  readable as styled plain code.
-- Helps while you type in the Markdown source: Enter continues a list,
-  Tab nests an item, and typing `*`, `_`, `` ` `` or `~` over a selection
-  wraps it. One button on the mode bar turns it off.
-- Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and
-  optional case sensitivity.
-- Lists the document's headings in a filterable outline, and jumps to one in
-  either mode.
-- Reports links, images and `#anchors` that point at nothing on this machine,
-  and jumps to each one. Web addresses are never checked.
-- Takes you back after a jump with Alt+Left, previews a footnote when you
-  point at it, and opens a shrunk image full size.
-- Copies the selection or the whole document with its formatting, to paste
-  into an email, Google Docs or LibreOffice.
-- Optionally shows a word count and reading time.
-- Opens web links in the default browser, Markdown links in xed, and asks
-  before handing potentially executable local files to the desktop.
-- Follows changes made by git, a terminal, another editor, or a coding agent
-  without ever writing to the document buffer.
-- Scales tall images and gives wide tables their own horizontal scrolling.
-- Supports automatic document direction for Arabic, Hebrew, and mixed-language
-  documents while keeping code left-to-right.
-- Adds keyboard-accessible copy buttons to code blocks and shortcuts for mode
-  switching and refresh.
-- Prints the rendered document, or exports it as a PDF or a single
-  self-contained web page that keeps your theme and follows the reader's
-  light or dark setting.
-
-<p align="center">
-  <img src="docs/assets/preview-light.png" width="49%" alt="xedown Repository preview in the light desktop appearance">
-  <img src="docs/assets/preview-dark.png" width="49%" alt="xedown Repository preview in the dark desktop appearance">
-</p>
-
-Open *View → Markdown Preview Settings* to configure themes, dimensions,
-refreshing, file watching, remote images, fallback display, direction, and how
-files open. Every preference is documented in
-[Preferences](docs/preferences.md).
-
-## Privacy and security
-
-Remote images are blocked by default because a document can use even an
-invisible image to disclose that it was opened. Loading one tells its host your
-IP address, approximate location, time, and the requested URL.
-
-xedown itself makes network requests only for permitted remote images. It
-accepts HTTPS only, refuses credentials and non-public destinations, rechecks
-redirects, applies download and decode limits, and does not give the preview
-page general network access.
-
-Read [Remote images and privacy](docs/remote-images.md) before enabling them
-globally. The complete boundary, accepted residuals, and how to report a
-vulnerability privately are in [SECURITY.md](SECURITY.md).
-
-![A remote image blocked by default, with its address named and a per-tab Load button](docs/assets/remote-images-blocked.png)
+Tested live on Linux Mint 22.3 with xed 3.8.9, Python 3.12.3, GTK 3.24.41,
+WebKitGTK 2.52.3 through the WebKit2 4.1 API, and X11. Nearby versions are
+expected to work where the same APIs exist, but are unverified; the WebKit2 4.1
+API is required. See [Compatibility](docs/compatibility.md).
 
 ## Keyboard shortcuts
 
@@ -175,40 +166,33 @@ exporting are in its *File* menu, above xed's own *Print*.
 ## Important limitations
 
 - xedown supports selected GitHub-flavored Markdown behavior, not full GFM.
-- Keeping your place across a mode switch is matched block by block: inside
-  a long paragraph, list or table the position is estimated, and a block of
-  raw HTML is placed by the blocks around it. Side by side, the two panes
-  are kept in step the same way, so they agree at block boundaries and are
-  approximate within a block.
+- Keeping your place across a switch, and keeping the split panes in step, is
+  exact at block boundaries and estimated inside a long paragraph, list or
+  table.
 - Smart typing is the one way xedown writes to your document, and only as the
-  direct result of a key you press. On keyboard layouts where `~` or `` ` ``
-  is a dead key, typing it over a selection does not wrap the selection.
+  direct result of a key you press. Where `~` or `` ` `` is a dead key,
+  typing it over a selection does not wrap it.
 - Printouts and PDFs have no page numbers or running headers.
-- A formatted copy is held by xed: once xed closes, it can be pasted only
-  if a clipboard manager kept it.
-- The broken-link report checks local files and in-page anchors only. A link
-  to a web page, or to an anchor inside another file, is never checked.
-- An exported web page carries local images inside it. An image from the web
-  is kept as its address only when remote images are allowed for that
-  document, and then whoever opens the file loads it from its host;
-  otherwise the file shows the same "not loaded" placeholder as the preview.
-  Links to other local files stay relative, as you wrote them.
-- Rendering runs on xed's main thread. Large-document guards reduce automatic
-  work, but a requested render can still pause the editor.
-- Preview can follow a disk change while xed's source buffer waits for you to
+- A formatted copy can be pasted only while xed is open, unless a clipboard
+  manager keeps it.
+- The broken-link report checks local files and in-page anchors only.
+- An exported web page embeds local images; a web image keeps its address only
+  when remote images are allowed for that document.
+- Rendering runs on xed's main thread; a requested render of a very large
+  document can pause the editor.
+- The preview can follow a disk change while xed's source waits for you to
   accept its Reload prompt.
-- File watching does not follow a document opened through a symbolic link and
-  may miss remote writes on NFS or SMB storage.
-- xed 3.8.9 can intermittently crash after a tab is moved between windows,
-  including when xedown is not installed.
-- Screen-reader behavior has been measured narrowly with Orca 46.1 on one X11
-  system. This is evidence for specific interactions, not a claim of general
-  screen-reader support; keyboard scrolling of the preview is known to be
-  silent. See [Accessibility](docs/accessibility.md).
+- File watching does not follow a symbolic link and may miss writes on NFS or
+  SMB storage.
+- xed 3.8.9 can crash after a tab is moved between windows, with or without
+  xedown.
+- Screen-reader behavior has been measured narrowly with Orca 46.1; keyboard
+  scrolling of the preview is silent. See
+  [Accessibility](docs/accessibility.md).
 
-See [Known issues](docs/known-issues.md),
-[Markdown compatibility](docs/markdown-compatibility.md), and
-[Troubleshooting](docs/troubleshooting.md) for details and workarounds.
+Details and workarounds are in [Known issues](docs/known-issues.md),
+[Markdown compatibility](docs/markdown-compatibility.md) and
+[Troubleshooting](docs/troubleshooting.md).
 
 ## Frequently asked questions
 

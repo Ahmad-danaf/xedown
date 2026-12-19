@@ -40,5 +40,5 @@
   narrow Orca claims
 - [Fixture guide](../tests/fixtures/README.md) — reusable documents and images
   used by tests and manual review
-- [Media capture checklist](assets/README.md) — required v1.0 screenshots and
-  workflow demo
+- [README and docs media](assets/README.md) — what each screenshot shows and
+  how to recapture them all with one script
