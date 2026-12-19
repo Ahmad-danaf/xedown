@@ -135,3 +135,68 @@ def test_after_auto_pair():
     assert smarttyping.after_auto_pair("()", 1)
     assert not smarttyping.after_auto_pair("()", 0)
     assert not smarttyping.after_auto_pair("(x)", 1)
+
+
+# --- Tab / Shift+Tab ----------------------------------------------------------
+
+
+def _tab(above, marked, outdent=False):
+    line, col = _split(marked)
+    edit = smarttyping.tab(line, col, list(above), outdent)
+    return None if edit is None else _apply(line, edit)
+
+
+@pytest.mark.parametrize(
+    "above, before, after",
+    [
+        (["- a"], "- b|", "  - b|"),
+        (["1. a"], "2. b|", "   2. b|"),
+        (["10. a"], "11. b|", "    11. b|"),
+        (["\t- a"], "\t- b|", "\t  - b|"),
+        (["- a", "  - b"], "  - c|", "    - c|"),
+        (["- a", "  - b"], "- c|", "  - c|"),
+        (["- a", "", "- b"], "- c|", "  - c|"),
+        (["- a"], "|- b", "  |- b"),
+        (["- a"], "- f|oo", "  - f|oo"),
+        (["- [ ] a"], "- [ ] b|", "  - [ ] b|"),
+    ],
+)
+def test_tab_nests_under_the_item_above(above, before, after):
+    assert _tab(above, before) == after
+
+
+@pytest.mark.parametrize(
+    "above, before",
+    [
+        ([], "- a|"),
+        (["- a"], "  - b|"),
+        (["- a"], "plain|"),
+        (["> - a"], "> - b|"),
+        (["```"], "- b|"),
+        (["- a"], "- b(|)"),
+        (["- a", "paragraph"], "- b|"),
+    ],
+)
+def test_tab_falls_through(above, before):
+    assert _tab(above, before) is None
+
+
+@pytest.mark.parametrize(
+    "above, before, after",
+    [
+        (["- a"], "  - b|", "- b|"),
+        (["- a", "  - b"], "    - c|", "  - c|"),
+        (["- a"], "  - f|oo", "- f|oo"),
+        (["- a"], " | - b", "|- b"),
+    ],
+)
+def test_shift_tab_moves_out_to_the_parent(above, before, after):
+    assert _tab(above, before, outdent=True) == after
+
+
+@pytest.mark.parametrize(
+    "above, before",
+    [([], "- a|"), (["- a"], "- b|"), (["- a"], "  plain|")],
+)
+def test_shift_tab_falls_through(above, before):
+    assert _tab(above, before, outdent=True) is None

@@ -166,3 +166,62 @@ def enter(line, col, lines_above):
     head = item.indent + item.quote + marker + spacing + box
     new = "\n" + head
     return Edit(col, col, new, col + len(new))
+
+
+def _width(indent):
+    """Columns `indent` spans, a tab advancing to the next multiple of 4."""
+    column = 0
+    for char in indent:
+        column = column + 4 - column % 4 if char == "\t" else column + 1
+    return column
+
+
+def _list_lines_upward(lines_above):
+    """Yield the list items above, nearest first, until the list plainly ends.
+
+    Blank lines are skipped (a loose list has them between items); a line
+    that is neither a list item nor indented ends the search.
+    """
+    for line in reversed(lines_above):
+        if not line.strip():
+            continue
+        item = parse_item(line)
+        if item is not None and item.marker and not item.quote:
+            yield item
+        elif line[:1] not in (" ", "\t"):
+            return
+
+
+def tab(line, col, lines_above, outdent):
+    """What Tab (or Shift+Tab, with `outdent`) does to a list line, or None.
+
+    Tab makes the item a child of the item above at its own level, indented
+    to that item's content column, as GitHub and CommonMark require. Shift+Tab
+    moves it out to its parent's indentation. Quoted lists are left to xed.
+    """
+    item = parse_item(line)
+    if item is None or not item.marker or item.quote:
+        return None
+    if after_auto_pair(line, col) or in_fence(lines_above):
+        return None
+    width = _width(item.indent)
+    new_indent = None
+    for above in _list_lines_upward(lines_above):
+        above_width = _width(above.indent)
+        if outdent and above_width < width:
+            new_indent = above.indent
+            break
+        if not outdent and above_width <= width:
+            if above_width == width:
+                new_indent = above.indent + " " * (
+                    len(above.marker) + len(above.spacing)
+                )
+            break
+    if new_indent is None:
+        return None
+    old = len(item.indent)
+    if col >= old:
+        cursor = col + len(new_indent) - old
+    else:
+        cursor = len(new_indent)
+    return Edit(0, old, new_indent, cursor)
