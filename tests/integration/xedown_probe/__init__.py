@@ -4666,9 +4666,22 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             repr(text),
         )
 
+        button = controller.modebar.smart_typing_button
         record(
             "smart-toggle-shown-in-markdown",
-            controller.modebar.smart_typing_button.get_visible(),
+            button.get_visible(),
+        )
+        record("smart-toggle-on-by-default", button.get_active())
+        # A blank pressed button does not read as a switch that is on.
+        labels = [
+            child.get_text()
+            for child in button.get_child().get_children()
+            if isinstance(child, Gtk.Label) and child.get_visible()
+        ]
+        record(
+            "smart-toggle-shows-its-label",
+            button.get_child().get_visible() and labels == ["Smart typing"],
+            f"content_visible={button.get_child().get_visible()} labels={labels}",
         )
         controller.set_mode(Mode.PREVIEW)
         self._schedule(500, self.step_smart_preview_check)
@@ -4691,9 +4704,13 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
     def step_smart_plain(self, attempt=0):
         document = self._plain_tab.get_document()
         view = self._plain_tab.get_view()
+        self.window.present()
         self.window.set_active_tab(self._plain_tab)
         view.grab_focus()
-        if not view.has_focus() and attempt < 8:
+        # The window's focus widget is where `_press` delivers; has_focus()
+        # also needs the window manager to have focused xed, which a nested
+        # display does not always do after a window closes.
+        if self.window.get_focus() is not view and attempt < 8:
             self._schedule(250, lambda: self.step_smart_plain(attempt + 1))
             return False
         document.set_text("- foo", -1)
@@ -4705,7 +4722,8 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         record(
             "smart-not-markdown",
             text == "- foo\n",
-            f"{text!r} focus={view.has_focus()} attempts={attempt}",
+            f"{text!r} focus_widget={self.window.get_focus() is view} "
+            f"has_focus={view.has_focus()} attempts={attempt}",
         )
         document.set_modified(False)
         self.window.close_tab(self._plain_tab)

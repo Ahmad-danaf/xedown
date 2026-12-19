@@ -285,6 +285,10 @@ class ModeBar(Gtk.Box):
                 0,
             )
         content.pack_start(Gtk.Label(label=label), False, False, 0)
+        # Shown here, not left to the bar's show_all(): a button that is
+        # `set_no_show_all` stops show_all() at itself, so its contents would
+        # stay hidden and it would appear as a blank box when revealed.
+        content.show_all()
         return content
 
     @staticmethod
