@@ -71,10 +71,6 @@ class Item:
     text_start: int
     content_column: int
 
-    @property
-    def prefix(self):
-        return self.indent + self.quote + self.marker + self.spacing + self.box
-
 
 def parse_item(line):
     """Return the `Item` for a list or quote line, or None for anything else."""

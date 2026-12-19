@@ -4583,6 +4583,14 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             self._smart_text() == "- a\n  - b",
             repr(self._smart_text()),
         )
+        # The text is the promise; where GtkSourceView puts the cursor on
+        # undo is its own choice, so it is reported but not asserted.
+        document.undo()
+        record(
+            "smart-tab-undo-whole-keypress",
+            self._smart_text() == "- a\n- b",
+            f"{self._smart_text()!r} cursor={self._smart_cursor()}",
+        )
 
         self._smart_set("a word b", 2, select_to=6)
         self._smart_press(Gdk.KEY_asterisk)
@@ -4592,6 +4600,12 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             "smart-wrap-selection",
             self._smart_text() == "a *word* b" and selected == "word",
             f"{self._smart_text()!r} selected={selected!r}",
+        )
+        document.undo()
+        record(
+            "smart-wrap-undo-whole-keypress",
+            self._smart_text() == "a word b",
+            f"{self._smart_text()!r} cursor={self._smart_cursor()}",
         )
 
         self._smart_set("- foo", 5)
