@@ -1928,7 +1928,7 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         preview = controller.preview if controller is not None else None
         if preview is None:
             record("metrics-page-reflowed-without-a-reload", False, "no preview")
-            self._schedule(300, self.step_stylesheet_apply)
+            self._schedule(300, self.step_tab_width_live)
             return False
 
         def on_result(webview, result, _user_data):
@@ -1942,11 +1942,76 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
                 "72rem" in computed,
                 f"--xedown-content-width: {computed!r}",
             )
-            self._schedule(300, self.step_stylesheet_apply)
+            self._schedule(300, self.step_tab_width_live)
 
         preview.widget.run_javascript(
             "getComputedStyle(document.documentElement)"
             ".getPropertyValue('--xedown-content-width').trim()",
+            None,
+            on_result,
+            None,
+        )
+        return False
+
+    # --- xed's tab width reaches the loaded page without a reload ---------
+    #
+    # Set on the GtkSourceView itself, which is what both Preferences and a
+    # modeline do, and read back as the computed `tab-size` of fenced code.
+
+    def step_tab_width_live(self):
+        controller = self._main_controller()
+        if controller is None or controller.preview is None:
+            record("tab-width-follows-the-view", False, "no preview")
+            self._schedule(300, self.step_stylesheet_apply)
+            return False
+        self._tab_width_before = controller.view.get_tab_width()
+        target = 8 if self._tab_width_before != 8 else 6
+        self._tab_width_target = target
+        controller.view.set_tab_width(target)
+        style = getattr(controller, "_style", None)
+        record(
+            "tab-width-follows-the-view",
+            getattr(style, "tab_width", None) == target,
+            f"style tab_width {getattr(style, 'tab_width', None)!r}, view {target}",
+        )
+        self._schedule(600, self.step_tab_width_check)
+        return False
+
+    def step_tab_width_check(self):
+        controller = self._main_controller()
+        preview = controller.preview if controller is not None else None
+        target = self._tab_width_target
+
+        def finish():
+            if controller is not None:
+                controller.view.set_tab_width(self._tab_width_before)
+            self._schedule(300, self.step_stylesheet_apply)
+
+        if preview is None:
+            record("tab-width-page-reflowed-without-a-reload", False, "no preview")
+            finish()
+            return False
+
+        def on_result(webview, result, _user_data):
+            try:
+                value = webview.run_javascript_finish(result)
+                computed = value.get_js_value().to_string()
+            except Exception as exc:  # noqa: BLE001 - a probe never crashes xed
+                computed = f"<error: {exc}>"
+            # The fixture may have no fenced code; the root property is then
+            # what `pre code` would read.
+            record(
+                "tab-width-page-reflowed-without-a-reload",
+                computed.strip() == str(target),
+                f"tab-size {computed!r}, expected {target}",
+            )
+            finish()
+
+        preview.widget.run_javascript(
+            "(function () { var c = document.querySelector('pre code');"
+            " return c ? getComputedStyle(c).tabSize :"
+            " getComputedStyle(document.documentElement)"
+            ".getPropertyValue('--xedown-tab-size').trim(); })()",
             None,
             on_result,
             None,

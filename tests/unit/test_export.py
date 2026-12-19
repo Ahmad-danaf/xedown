@@ -482,6 +482,20 @@ def test_a_theme_on_shared_syntax_tokens_needs_only_the_palette():
     assert ".hljs" not in dark
 
 
+def test_an_exported_file_draws_tabs_at_the_views_width(tmp_path):
+    from xedown import stylesheets
+
+    page = export.build_html(
+        "```\n\tx = 1\n```\n",
+        base_dir=str(tmp_path),
+        document_path=str(tmp_path / "notes.md"),
+        highlighted=["\tx = 1\n"],
+        style=stylesheets.PreviewStyle(tab_width=8),
+    )
+    assert "--xedown-tab-size: 8;" in page
+    assert "tab-size: var(--xedown-tab-size, 4)" in page
+
+
 def test_build_html_end_to_end(tmp_path):
     (tmp_path / "a.png").write_bytes(_png())
     text = "# Field Notes\n\n![map](a.png)\n\n```python\nx = 1\n```\n"

@@ -275,11 +275,11 @@
     return columns;
   }
 
-  function longestLine(code, pre) {
+  function longestLine(code) {
     var text = sources.get(code);
     if (typeof text !== "string") { text = code.textContent || ""; }
     /* tab-size is only worth a style lookup when there is a tab to size. */
-    var tab = text.indexOf("\t") >= 0 ? tabSize(pre) : 8;
+    var tab = text.indexOf("\t") >= 0 ? tabSize(code) : 8;
     var lines = text.split("\n");
     var longest = 0;
     for (var i = 0; i < lines.length; i++) {
@@ -294,7 +294,7 @@
     var room = pre.clientWidth - parseFloat(preStyle.paddingLeft) -
       parseFloat(preStyle.paddingRight);
     var visible = Math.floor(room / width);
-    return Math.max(1, longestLine(code, pre) - visible);
+    return Math.max(1, longestLine(code) - visible);
   }
 
   function makeHint(wrapper) {
@@ -383,7 +383,7 @@
     var button = copy.getBoundingClientRect();
     var gap = width;
     var textLeft = box.left + pre.clientLeft + parseFloat(preStyle.paddingLeft);
-    var tab = first.indexOf("\t") >= 0 ? tabSize(pre) : 8;
+    var tab = first.indexOf("\t") >= 0 ? tabSize(code) : 8;
     var textRight = textLeft + columnsOf(first, tab) * width;
     return textRight > button.left - gap && textLeft < button.right + gap;
   }
@@ -532,15 +532,23 @@
     /* The newline before the closing fence leaves an empty last line. */
     if (lines.length > 1 && !lines[lines.length - 1].textContent) { lines.pop(); }
 
-    var tab = tabSize(code);
     while (code.firstChild) { code.removeChild(code.firstChild); }
-    for (var n = 0; n < lines.length; n++) {
-      var leading = /^[ \t]*/.exec(lines[n].textContent)[0];
+    for (var n = 0; n < lines.length; n++) { code.appendChild(lines[n]); }
+    hangLines(code);
+  }
+
+  /* Each line's continuation hangs two columns past its own indentation,
+     counted at the code's current tab-size -- so a tab width that moves
+     re-hangs the lines in place rather than re-splitting them, which would
+     drop any search marks inside. */
+  function hangLines(code) {
+    var tab = tabSize(code);
+    for (var line = code.firstElementChild; line; line = line.nextElementSibling) {
+      var leading = /^[ \t]*/.exec(line.textContent)[0];
       var hang = columnsOf(leading, tab) + 2;
       /* CSSOM, not a style attribute: the page's CSP refuses the second. */
-      lines[n].style.setProperty("padding-inline-start", hang + "ch");
-      lines[n].style.setProperty("text-indent", "-" + hang + "ch");
-      code.appendChild(lines[n]);
+      line.style.setProperty("padding-inline-start", hang + "ch");
+      line.style.setProperty("text-indent", "-" + hang + "ch");
     }
   }
 
@@ -1216,6 +1224,21 @@
     refreshZoomable();
   }
 
+  /* xed's tab width for the view, which `pre code` reads as `tab-size`.
+     Same route as setMetrics, and the same rule for junk: anything but a
+     whole number in GtkSourceView's own range (1-32) leaves the page as it
+     was. A full reload carries the value in its stylesheet instead. */
+  function setTabSize(columns) {
+    var size = Number(columns);
+    if (!(size >= 1 && size <= 32 && size === Math.floor(size))) { return; }
+    document.documentElement.style.setProperty("--xedown-tab-size", String(size));
+    var root = content() || document.body;
+    var wrapped = root.querySelectorAll(".xedown-wrapped pre > code");
+    for (var i = 0; i < wrapped.length; i++) { hangLines(wrapped[i]); }
+    /* Tabbed lines grow or shrink, so a block can start or stop overflowing. */
+    refreshCodeBlocks();
+  }
+
   /* The direction rides along with every body swap rather than having an
      entry point of its own: under `auto` it is a function of the content, so
      the two always change together. Anything that is not one of the two real
@@ -1670,6 +1693,7 @@
     copyFragment: copyFragment,
     goBack: goBack,
     setMetrics: setMetrics,
+    setTabSize: setTabSize,
     setConfig: setConfig,
     copyResult: copyResult,
     search: runSearch,

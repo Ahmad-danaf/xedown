@@ -184,6 +184,7 @@ def test_script_exposes_the_host_interface(preview_js):
         "getScroll",
         "scrollToAnchor",
         "setMetrics",
+        "setTabSize",
         "setWrapped",
         "window.xedown",
     ):
@@ -291,9 +292,32 @@ def test_fenced_code_tabs_stop_where_every_other_tab_does():
     # tab is expanded by the parser onto `tab_length` stops. The stylesheet
     # has to draw the kept tabs at that same width -- also xed's default
     # tabs-size -- or tabbed code renders wider than the editor shows it.
+    # The width comes from xed's view through `--xedown-tab-size`; the
+    # fallback, for a page whose stylesheet never declared it, is the
+    # parser's.
     rules, _ = declarations(vendoring.read_resource("preview.css"))
     tab_length = vendoring.import_markdown().Markdown().tab_length
-    assert rules["pre code"]["tab-size"] == str(tab_length) == "4"
+    assert rules["pre code"]["tab-size"] == f"var(--xedown-tab-size, {tab_length})"
+    assert tab_length == 4
+
+
+def test_the_tab_size_setter_writes_the_variable_the_base_sheet_reads(preview_js):
+    # Same route as the metrics: a custom property poked through the CSSOM,
+    # so xed's tab width moving reflows tabbed code in place.
+    body = re.search(r"function setTabSize\(.*?\n  \}", preview_js, re.DOTALL).group(0)
+    assert '"--xedown-tab-size"' in body
+    assert "documentElement" in body
+    # Junk from the host leaves the page as it was: only a whole number in
+    # GtkSourceView's own range is written.
+    assert "32" in body
+
+
+def test_columns_are_counted_at_the_tab_size_of_the_code_itself(preview_js):
+    # `tab-size` is declared on `pre code` and only inherits downward, so
+    # `<pre>` itself computes to the browser default of 8. Counting a tabbed
+    # line's columns against `<pre>` over-measures it.
+    assert "tabSize(pre)" not in preview_js
+    assert "tabSize(code)" in preview_js
 
 
 def test_the_cjk_face_of_the_composite_scales_to_exactly_two_cells():

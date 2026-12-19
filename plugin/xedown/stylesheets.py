@@ -166,6 +166,26 @@ def _resolve(value, config_dir):
     return base / path
 
 
+# GtkSourceView's own bounds for a view's `tab-width`, so whatever xed
+# accepts the preview draws. The default is the parser's `tab_length`, which
+# is also xed's default tabs-size: every tab outside fenced code is expanded
+# onto those stops regardless.
+TAB_WIDTH_MIN = 1
+TAB_WIDTH_MAX = 32
+TAB_WIDTH_DEFAULT = 4
+
+
+def coerce_tab_width(value):
+    """`value` as a whole number of columns in range, or the default.
+
+    It is interpolated into the page's CSS, so nothing but an `int` gets
+    through: a bool, a float or a string is the default, not a guess.
+    """
+    if isinstance(value, bool) or not isinstance(value, int):
+        return TAB_WIDTH_DEFAULT
+    return min(max(value, TAB_WIDTH_MIN), TAB_WIDTH_MAX)
+
+
 class PreviewStyle:
     """Everything the settings say about how one preview should look.
 
@@ -175,7 +195,12 @@ class PreviewStyle:
     """
 
     def __init__(
-        self, theme=None, content_width_rem=None, text_size_px=None, user=None
+        self,
+        theme=None,
+        content_width_rem=None,
+        text_size_px=None,
+        user=None,
+        tab_width=None,
     ):
         self.theme = theme
         self.content_width_rem = _in_range(
@@ -183,15 +208,22 @@ class PreviewStyle:
         )
         self.text_size_px = _in_range(settings.TEXT_SIZE_PX, text_size_px)
         self.user = user if user is not None else UserStylesheet()
+        # Not a setting: the tab width of the xed view this preview shows.
+        self.tab_width = coerce_tab_width(tab_width)
 
     @classmethod
-    def from_settings(cls, store, user=None):
-        """Read all three appearance settings out of `store`."""
+    def from_settings(cls, store, user=None, tab_width=None):
+        """Read all three appearance settings out of `store`.
+
+        `user` and `tab_width` come from elsewhere -- the stylesheet watcher
+        and the view -- and are carried through so a rebuild keeps them.
+        """
         return cls(
             theme=store.get(settings.PREVIEW_THEME),
             content_width_rem=store.get(settings.CONTENT_WIDTH_REM),
             text_size_px=store.get(settings.TEXT_SIZE_PX),
             user=user,
+            tab_width=tab_width,
         )
 
 
@@ -223,11 +255,15 @@ def metrics_css(style):
     drift apart. Each theme's own `--xedown-measure-scale` and
     `--xedown-text-scale` multiply these, so a theme stays proportionally
     itself at any width or size the user picks.
+
+    The tab width rides along: it is not the user's xedown setting but xed's
+    own, and `pre code` reads it as `tab-size`.
     """
     return (
         ":root {\n"
         f"  --xedown-content-width: {_number(style.content_width_rem)}rem;\n"
         f"  --xedown-text-size: {_number(style.text_size_px)}px;\n"
+        f"  --xedown-tab-size: {coerce_tab_width(style.tab_width)};\n"
         "}"
     )
 

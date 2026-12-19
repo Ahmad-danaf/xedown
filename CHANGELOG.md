@@ -6,6 +6,22 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Tabs in fenced code are drawn at xed's own tab width (*Preferences →
+  Editor → Tab width*, or a modeline in the document) instead of always at
+  4 columns, so code aligned with tabs in the editor stays aligned in the
+  preview, on paper and in an exported HTML file. Changing the width updates
+  an open preview in place. Tabs outside fenced code still expand to
+  4-column stops, as before.
+
+### Fixed
+
+- On a cut-off code block indented with tabs, the count of hidden characters
+  is now right, and the copy button no longer pushes the code down when it
+  does not cover the first line. Both counted each tab as 8 columns while
+  the block drew it at 4.
+
 ## [1.1.2] - 2026-12-06
 
 ### Fixed
