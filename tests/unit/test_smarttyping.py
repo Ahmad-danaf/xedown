@@ -1,0 +1,137 @@
+"""Smart typing: what Enter, Tab and a wrap character do to one line.
+
+`|` in a case marks the cursor. Each case is fed to the pure module and the
+returned edit applied to the line, so the assertions read as the text a
+person sees after the key.
+"""
+
+import time
+
+import pytest
+from xedown import smarttyping
+
+
+def _split(marked):
+    col = marked.index("|")
+    return marked[:col] + marked[col + 1 :], col
+
+
+def _apply(line, edit):
+    text = line[: edit.start] + edit.text + line[edit.end :]
+    return text[: edit.cursor] + "|" + text[edit.cursor :]
+
+
+def _enter(marked, above=()):
+    line, col = _split(marked)
+    edit = smarttyping.enter(line, col, list(above))
+    return None if edit is None else _apply(line, edit)
+
+
+# --- Enter ------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("- foo|", "- foo\n- |"),
+        ("* foo|", "* foo\n* |"),
+        ("+ foo|", "+ foo\n+ |"),
+        ("  - foo|", "  - foo\n  - |"),
+        ("3. foo|", "3. foo\n4. |"),
+        ("3) foo|", "3) foo\n4) |"),
+        ("9. foo|", "9. foo\n10. |"),
+        ("- [x] done|", "- [x] done\n- [ ] |"),
+        ("- [X] done|", "- [X] done\n- [ ] |"),
+        ("- [ ] todo|", "- [ ] todo\n- [ ] |"),
+        ("- fo|o", "- fo\n- |o"),
+        ("- |foo", "- \n- |foo"),
+        ("> quote|", "> quote\n> |"),
+        ("> > deep|", "> > deep\n> > |"),
+        ("> - item|", "> - item\n> - |"),
+    ],
+)
+def test_enter_continues(before, after):
+    assert _enter(before) == after
+
+
+@pytest.mark.parametrize(
+    "before, after",
+    [
+        ("- |", "|"),
+        ("  - [ ] |", "|"),
+        ("1. |", "|"),
+        ("> |", "|"),
+        (">|", "|"),
+        ("> - |", "> |"),
+    ],
+)
+def test_enter_on_an_empty_item_ends_it_without_a_new_line(before, after):
+    assert _enter(before) == after
+
+
+@pytest.mark.parametrize(
+    "before",
+    [
+        "999999999. foo|",
+        "-| foo",
+        "|- foo",
+        "- [|x] a",
+        "plain text|",
+        "|",
+        "-foo|",
+        "**bold**|",
+        "- - -|",
+        "* * *|",
+        "***|",
+        "---|",
+        "  ___|",
+        "- foo(|)",
+        "- foo[|]",
+        "- foo{|}",
+        '- say "|"',
+        "- it '|'",
+    ],
+)
+def test_enter_falls_through(before):
+    assert _enter(before) is None
+
+
+@pytest.mark.parametrize(
+    "above, inside",
+    [
+        (["```"], True),
+        (["```", "x", "```"], False),
+        (["~~~~", "```"], True),
+        (["```", "````"], False),
+        (["> ```"], True),
+        (["   ```yaml"], True),
+        (["```", "``` not a closer"], True),
+        (["``"], False),
+        (["- a", "  ```", "  b"], True),
+    ],
+)
+def test_enter_stays_out_of_fences(above, inside):
+    result = _enter("- a|", above)
+    assert (result is None) is inside
+
+
+def test_in_fence_scans_100k_lines_quickly():
+    lines = ["plain words here" if i % 2 else "- an item" for i in range(100_000)]
+    start = time.perf_counter()
+    assert smarttyping.in_fence(lines) is False
+    assert time.perf_counter() - start < 0.05
+
+
+def test_parse_item_exposes_the_nesting_column():
+    item = smarttyping.parse_item("  10. [ ] text")
+    assert item.indent == "  "
+    assert item.marker == "10."
+    assert item.box == "[ ] "
+    assert item.content_column == 6
+    assert item.text_start == 10
+
+
+def test_after_auto_pair():
+    assert smarttyping.after_auto_pair("()", 1)
+    assert not smarttyping.after_auto_pair("()", 0)
+    assert not smarttyping.after_auto_pair("(x)", 1)

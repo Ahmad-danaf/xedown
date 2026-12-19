@@ -1,0 +1,168 @@
+"""Smart typing in the Markdown source. Pure logic — no GTK imports belong in
+this module.
+
+Each decision takes the text of the cursor's line (without its newline), a
+cursor column or a selection, and for Enter and Tab the lines above, and
+returns an `Edit` or `None`. `None` means the key is not smart typing's to
+handle and xed does what it always does. The controller applies an `Edit` as
+one undo step, so one Ctrl+Z undoes the whole keypress.
+
+An edit only ever touches the cursor's line or the selection. Offsets are
+`str` indices, which count code points exactly as `Gtk.TextIter`'s line
+offsets do.
+"""
+
+import dataclasses
+import re
+
+WRAP_CHARS = frozenset("*_`~")
+
+# A marker that would be longer than this is not a list marker at all
+# (CommonMark caps ordered markers at nine digits), so continuing past
+# 999999999 would turn a list item into a paragraph.
+_MAX_ORDINAL_DIGITS = 9
+
+_ITEM_RE = re.compile(
+    r"(?P<indent>[ \t]*)"
+    r"(?P<quote>(?:>[ ]?)*)"
+    # The marker needs whitespace after it, or the end of the line: "-foo"
+    # is a paragraph, while a bare "-" is an empty item.
+    r"(?:(?P<marker>[-*+]|[0-9]{1,9}[.)])(?P<spacing>[ \t]+|$)"
+    r"(?P<box>\[[ xX]\] )?)?"
+)
+_THEMATIC_RE = re.compile(r"[ \t]*(?:>[ ]?)*(?:([-*_])[ \t]*)(?:\1[ \t]*){2,}$")
+_FENCE_RE = re.compile(r"[ \t]*(?:>[ ]?)*[ \t]*(?P<run>`{3,}|~{3,})(?P<rest>.*)$")
+
+# What bracketcompletion leaves the cursor between right after it
+# auto-closes. Consuming a key there would leave its state stale (see the
+# design's *Coexisting with bracketcompletion*).
+_AUTO_PAIRS = frozenset({"()", "[]", "{}", '""', "''"})
+
+
+@dataclasses.dataclass(frozen=True)
+class Edit:
+    """Replace `line[start:end]` with `text`; then place the cursor.
+
+    `cursor` and `selection` are offsets from the start of the line in the
+    resulting text, so a cursor past a `\\n` in `text` is on the new line.
+    """
+
+    start: int
+    end: int
+    text: str
+    cursor: int
+    selection: tuple | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class Item:
+    """One list or quote line, split into its literal parts."""
+
+    indent: str
+    quote: str
+    marker: str
+    spacing: str
+    box: str
+    text_start: int
+    content_column: int
+
+    @property
+    def prefix(self):
+        return self.indent + self.quote + self.marker + self.spacing + self.box
+
+
+def parse_item(line):
+    """Return the `Item` for a list or quote line, or None for anything else."""
+    match = _ITEM_RE.match(line)
+    marker = match.group("marker") or ""
+    quote = match.group("quote")
+    if not marker and not quote:
+        return None
+    indent = match.group("indent")
+    spacing = match.group("spacing") or ""
+    box = match.group("box") or ""
+    content_column = len(indent) + len(quote) + len(marker) + len(spacing)
+    return Item(
+        indent=indent,
+        quote=quote,
+        marker=marker,
+        spacing=spacing,
+        box=box,
+        text_start=content_column + len(box),
+        content_column=content_column,
+    )
+
+
+def is_thematic_break(line):
+    """True for `---`, `* * *`, `___` and the like, which are not list items."""
+    return _THEMATIC_RE.match(line) is not None
+
+
+def in_fence(lines_above):
+    """True when the lines above leave a fenced code block open.
+
+    Deliberately conservative: a fence is recognised at any indentation and
+    inside quotes, and an unclosed fence counts as open (as CommonMark runs it
+    to the end of the document). A wrong "inside" only means smart typing
+    stays out of the way. This is not used for rendering.
+    """
+    open_char = None
+    open_len = 0
+    for line in lines_above:
+        if "`" not in line and "~" not in line:
+            continue
+        match = _FENCE_RE.match(line)
+        if match is None:
+            continue
+        run = match.group("run")
+        if open_char is None:
+            if run[0] == "`" and "`" in match.group("rest"):
+                continue  # an inline code span, not a fence
+            open_char, open_len = run[0], len(run)
+        elif (
+            run[0] == open_char
+            and len(run) >= open_len
+            and not match.group("rest").strip()
+        ):
+            open_char = None
+    return open_char is not None
+
+
+def after_auto_pair(line, col):
+    """True when the cursor sits between a pair bracketcompletion may have closed."""
+    return 0 < col < len(line) and line[col - 1 : col + 1] in _AUTO_PAIRS
+
+
+def _next_marker(marker):
+    if not marker[0].isdigit():
+        return marker
+    digits = str(int(marker[:-1]) + 1)
+    if len(digits) > _MAX_ORDINAL_DIGITS:
+        return None
+    return digits + marker[-1]
+
+
+def enter(line, col, lines_above):
+    """What Enter does at `col`: continue the item, end it, or None."""
+    if after_auto_pair(line, col) or is_thematic_break(line):
+        return None
+    item = parse_item(line)
+    if item is None or col < item.text_start:
+        return None
+    if in_fence(lines_above):
+        return None
+    if not line[item.text_start :].strip():
+        # An empty item ends the list. Inside a quote the quote carries on;
+        # an empty quote line ends the quote.
+        keep = item.quote if item.marker else ""
+        return Edit(0, len(line), keep, len(keep))
+    marker = item.marker
+    if marker:
+        marker = _next_marker(marker)
+        if marker is None:
+            return None
+    spacing = item.spacing if marker else ""
+    box = "[ ] " if item.box else ""
+    head = item.indent + item.quote + marker + spacing + box
+    new = "\n" + head
+    return Edit(col, col, new, col + len(new))
