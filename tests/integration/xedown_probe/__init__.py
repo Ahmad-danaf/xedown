@@ -4366,7 +4366,7 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             "window-activatable-found-before-disable",
             self._window_activatable is not None,
         )
-        self._schedule(300, self.step_disable_plugin)
+        self._schedule(300, self.step_smart_open)
         return False
 
     def step_disable_plugin(self):
@@ -4476,6 +4476,258 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         if dest is not None:
             dest.close()
         self._schedule(500, self.step_done)
+        return False
+
+    # --- smart typing: keys typed into a real source view ------------------
+    #
+    # Its own Markdown tab, so nothing above depends on what is typed here,
+    # and with xed's bracketcompletion enabled by the runner, because the two
+    # plugins share the source view's key presses. Every press goes through
+    # `_press`, the same path a keyboard takes; the presses are synchronous,
+    # so each check reads the buffer straight after them.
+
+    def _smart_set(self, text, cursor, select_to=None):
+        buffer = self._smart_tab.get_document()
+        buffer.set_text(text, -1)
+        start = buffer.get_iter_at_offset(cursor)
+        if select_to is None:
+            buffer.place_cursor(start)
+        else:
+            buffer.select_range(start, buffer.get_iter_at_offset(select_to))
+        self._smart_tab.get_view().grab_focus()
+
+    def _smart_text(self):
+        buffer = self._smart_tab.get_document()
+        return buffer.get_text(buffer.get_start_iter(), buffer.get_end_iter(), False)
+
+    def _smart_cursor(self):
+        buffer = self._smart_tab.get_document()
+        return buffer.get_iter_at_mark(buffer.get_insert()).get_offset()
+
+    def _smart_press(self, *keyvals, state=0):
+        for keyval in keyvals:
+            self._press(keyval, state)
+
+    def step_smart_open(self):
+        path = os.path.join(self._tmpdir, "smart.md")
+        with open(path, "w") as handle:
+            handle.write("x\n")
+        self._smart_tab = self.window.create_tab_from_location(
+            Gio.File.new_for_path(path), None, 0, False, True
+        )
+        self._schedule(800, self.step_smart_mode)
+        return False
+
+    def step_smart_mode(self, attempt=0):
+        self.window.set_active_tab(self._smart_tab)
+        controller = self._controller_for(self._smart_tab.get_view())
+        if controller is None or not controller._built:
+            if attempt < 20:
+                self._schedule(250, lambda: self.step_smart_mode(attempt + 1))
+                return False
+            record(
+                "smart-tab-has-controller",
+                False,
+                f"controller={controller!r} after {attempt} waits",
+            )
+            self._schedule(100, self.step_disable_plugin)
+            return False
+        controller.set_mode(Mode.SOURCE)
+        self._schedule(500, self.step_smart_checks)
+        return False
+
+    def step_smart_checks(self):
+        controller = self._controller_for(self._smart_tab.get_view())
+        document = self._smart_tab.get_document()
+        store = xedown_settings.get_settings()
+
+        self._smart_set("- foo", 5)
+        self._smart_press(Gdk.KEY_Return)
+        text = self._smart_text()
+        record(
+            "smart-enter-continues",
+            text == "- foo\n- " and self._smart_cursor() == len(text),
+            repr(text),
+        )
+        document.undo()
+        text = self._smart_text()
+        record(
+            "smart-undo-whole-keypress",
+            text == "- foo" and self._smart_cursor() == 5,
+            f"{text!r} cursor={self._smart_cursor()}",
+        )
+
+        self._smart_set("- foo", 5)
+        self._smart_press(Gdk.KEY_Return, state=Gdk.ModifierType.SHIFT_MASK)
+        record(
+            "smart-shift-enter-plain",
+            self._smart_text() == "- foo\n",
+            repr(self._smart_text()),
+        )
+
+        store.set(xedown_settings.SMART_TYPING, False)
+        self._smart_set("- foo", 5)
+        self._smart_press(Gdk.KEY_Return)
+        button_off = not controller.modebar.smart_typing_button.get_active()
+        record(
+            "smart-off-plain-enter",
+            self._smart_text() == "- foo\n" and button_off,
+            f"{self._smart_text()!r} button_off={button_off}",
+        )
+        store.set(xedown_settings.SMART_TYPING, True)
+
+        self._smart_set("- a\n- b", 7)
+        self._smart_press(Gdk.KEY_Tab)
+        record(
+            "smart-tab-nests",
+            self._smart_text() == "- a\n  - b",
+            repr(self._smart_text()),
+        )
+        # The text is the promise; where GtkSourceView puts the cursor on
+        # undo is its own choice, so it is reported but not asserted.
+        document.undo()
+        record(
+            "smart-tab-undo-whole-keypress",
+            self._smart_text() == "- a\n- b",
+            f"{self._smart_text()!r} cursor={self._smart_cursor()}",
+        )
+
+        self._smart_set("a word b", 2, select_to=6)
+        self._smart_press(Gdk.KEY_asterisk)
+        bounds = document.get_selection_bounds()
+        selected = document.get_text(bounds[0], bounds[1], False) if bounds else None
+        record(
+            "smart-wrap-selection",
+            self._smart_text() == "a *word* b" and selected == "word",
+            f"{self._smart_text()!r} selected={selected!r}",
+        )
+        document.undo()
+        record(
+            "smart-wrap-undo-whole-keypress",
+            self._smart_text() == "a word b",
+            f"{self._smart_text()!r} cursor={self._smart_cursor()}",
+        )
+
+        self._smart_set("- foo", 5)
+        self._smart_press(Gdk.KEY_parenleft, Gdk.KEY_Return, Gdk.KEY_BackSpace)
+        text = self._smart_text()
+        lines = text.split("\n")
+        record(
+            "smart-bracket-enter",
+            "- foo(" in text and not any(l.startswith("- ") for l in lines[1:]),
+            repr(text),
+        )
+
+        self._smart_set("- a\n- foo", 9)
+        self._smart_press(Gdk.KEY_parenleft, Gdk.KEY_Tab, Gdk.KEY_BackSpace)
+        text = self._smart_text()
+        record(
+            "smart-bracket-tab",
+            text.split("\n")[1].startswith("- foo"),
+            repr(text),
+        )
+
+        self._smart_set("- say", 5)
+        self._smart_press(Gdk.KEY_quotedbl, Gdk.KEY_Return, Gdk.KEY_BackSpace)
+        text = self._smart_text()
+        lines = text.split("\n")
+        record(
+            "smart-bracket-quote",
+            "- say" in text and not any(l.startswith("- ") for l in lines[1:]),
+            repr(text),
+        )
+
+        # bracketcompletion keeps its saved position across a Ctrl key, so
+        # after `(` and Ctrl+End the Enter is still its to handle; consuming
+        # it would leave the next Backspace a stale position (a GTK critical
+        # in the log, and a swallowed key).
+        self._smart_set("- foo\n- bar", 5)
+        self._smart_press(Gdk.KEY_parenleft)
+        self._smart_press(Gdk.KEY_End, state=Gdk.ModifierType.CONTROL_MASK)
+        self._smart_press(Gdk.KEY_Return, Gdk.KEY_BackSpace)
+        text = self._smart_text()
+        record(
+            "smart-bracket-ctrl-end",
+            text == "- foo()\n- bar",
+            repr(text),
+        )
+
+        # An item ending in a quote still continues once the cursor has
+        # stepped past bracketcompletion's closing quote (it does not type
+        # over one, so Right is how a person leaves it).
+        self._smart_set("- say ", 6)
+        self._smart_press(
+            Gdk.KEY_quotedbl, Gdk.KEY_h, Gdk.KEY_i, Gdk.KEY_Right, Gdk.KEY_Return
+        )
+        text = self._smart_text()
+        record(
+            "smart-continues-after-a-closed-quote",
+            text == '- say "hi"\n- ',
+            repr(text),
+        )
+
+        button = controller.modebar.smart_typing_button
+        record(
+            "smart-toggle-shown-in-markdown",
+            button.get_visible(),
+        )
+        record("smart-toggle-on-by-default", button.get_active())
+        # A blank pressed button does not read as a switch that is on.
+        labels = [
+            child.get_text()
+            for child in button.get_child().get_children()
+            if isinstance(child, Gtk.Label) and child.get_visible()
+        ]
+        record(
+            "smart-toggle-shows-its-label",
+            button.get_child().get_visible() and labels == ["Smart typing"],
+            f"content_visible={button.get_child().get_visible()} labels={labels}",
+        )
+        controller.set_mode(Mode.PREVIEW)
+        self._schedule(500, self.step_smart_preview_check)
+        return False
+
+    def step_smart_preview_check(self):
+        controller = self._controller_for(self._smart_tab.get_view())
+        record(
+            "smart-toggle-hidden-in-preview",
+            not controller.modebar.smart_typing_button.get_visible(),
+        )
+        # Cleared first for the same reason the external-change steps do:
+        # a modified tab raises a save dialog nothing here can answer.
+        self._smart_tab.get_document().set_modified(False)
+        self.window.close_tab(self._smart_tab)
+        self._plain_tab = self.window.create_tab(True)
+        self._schedule(500, self.step_smart_plain)
+        return False
+
+    def step_smart_plain(self, attempt=0):
+        document = self._plain_tab.get_document()
+        view = self._plain_tab.get_view()
+        self.window.present()
+        self.window.set_active_tab(self._plain_tab)
+        view.grab_focus()
+        # The window's focus widget is where `_press` delivers; has_focus()
+        # also needs the window manager to have focused xed, which a nested
+        # display does not always do after a window closes.
+        if self.window.get_focus() is not view and attempt < 8:
+            self._schedule(250, lambda: self.step_smart_plain(attempt + 1))
+            return False
+        document.set_text("- foo", -1)
+        document.place_cursor(document.get_end_iter())
+        self._press(Gdk.KEY_Return, 0)
+        text = document.get_text(
+            document.get_start_iter(), document.get_end_iter(), False
+        )
+        record(
+            "smart-not-markdown",
+            text == "- foo\n",
+            f"{text!r} focus_widget={self.window.get_focus() is view} "
+            f"has_focus={view.has_focus()} attempts={attempt}",
+        )
+        document.set_modified(False)
+        self.window.close_tab(self._plain_tab)
+        self._schedule(500, self.step_disable_plugin)
         return False
 
     # --- performance: does a render stall the main loop? ------------------

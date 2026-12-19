@@ -6,7 +6,9 @@
   upgrades, manual installation, and installer checks
 - [Uninstalling](uninstall.md) — keep or purge preferences and mode history
 - [Preferences](preferences.md) — every visible preference, default, storage
-  file, and live-application rule
+  file, and live-application rule, including
+  [smart typing](preferences.md#smart-typing) (list continuation, Tab
+  nesting, and wrapping a selection while you write)
 - [Preview appearance](themes.md) — the four themes, custom CSS, width, text
   size, and contrast policy
 - [Remote images and privacy](remote-images.md) — what loading discloses,

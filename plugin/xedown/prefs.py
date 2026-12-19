@@ -257,6 +257,22 @@ GROUPS = (
             ),
         ),
     ),
+    Group(
+        "Typing in the Markdown source",
+        (
+            Row(
+                settings.SMART_TYPING,
+                SWITCH,
+                "prefs_smart_typing",
+                help_text=(
+                    "Enter continues a list, Tab and Shift+Tab nest an item, "
+                    "and typing * _ ` or ~ over selected text wraps it. "
+                    "Shift+Enter always gives a plain new line. Also on the "
+                    "mode bar in Markdown and Split modes."
+                ),
+            ),
+        ),
+    ),
 )
 
 # Controls the window has that are not rows: the stylesheet chooser's button,

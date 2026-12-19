@@ -1,5 +1,6 @@
 """Orchestrates one tab: mode bar, preview, scroll memory, refresh, teardown."""
 
+import functools
 import os
 import weakref
 
@@ -27,6 +28,7 @@ from . import (
     remoteimages,
     renderer,
     settings,
+    smarttyping,
     sourcesync,
     splitview,
     stylesheets,
@@ -459,6 +461,7 @@ class TabController:
         self._refresh_delay_ms = int(store.get(settings.REFRESH_DELAY_MS))
         self._text_direction = store.get(settings.TEXT_DIRECTION)
         self._watch_external = bool(store.get(settings.WATCH_EXTERNAL_CHANGES))
+        self._smart_typing = bool(store.get(settings.SMART_TYPING))
         self._zoom = store.get(settings.PREVIEW_ZOOM)
         # Read once: a desktop's text direction is fixed at login, and
         # nothing in xed signals a change to it.
@@ -485,6 +488,11 @@ class TabController:
         self._connect(
             self.modebar, "broken-links-requested", self._on_broken_links_requested
         )
+        self.modebar.set_smart_typing(self._smart_typing)
+        self._connect(
+            self.modebar, "smart-typing-toggled", self._on_smart_typing_toggled
+        )
+        self._connect_smart_typing()
 
         # Before the WebView exists: the handler lives on the default web
         # context, and a page can ask for a `xedown-image:` URL the moment it
@@ -869,6 +877,168 @@ class TabController:
             except (TypeError, RuntimeError):
                 pass
         self._link_handlers = []
+
+    # --- smart typing ----------------------------------------------------------
+    #
+    # The only writes xedown makes to the buffer, and only as the direct
+    # answer to a key just pressed in the source view. `smarttyping` decides;
+    # this applies the edit as one user action, so one Ctrl+Z undoes the
+    # whole keypress. Every guard below falls through to xed's own handling.
+
+    _SMART_BLOCKING_MODIFIERS = (
+        Gdk.ModifierType.CONTROL_MASK
+        | Gdk.ModifierType.MOD1_MASK
+        | Gdk.ModifierType.SUPER_MASK
+        | Gdk.ModifierType.META_MASK
+    )
+
+    # What bracketcompletion counts as a key that leaves its state alone.
+    _BRACKET_IGNORED_MODIFIERS = (
+        Gdk.ModifierType.CONTROL_MASK | Gdk.ModifierType.MOD1_MASK
+    )
+
+    def _connect_smart_typing(self):
+        self._completion_showing = False
+        self._preedit = False
+        self._auto_pair = smarttyping.AutoPairWatch()
+        self._connect(self.view, "key-press-event", self._on_source_key_press)
+        self._connect(self.view, "preedit-changed", self._on_source_preedit)
+        completion = self.view.get_completion()
+        if completion is not None:
+            # xed's word completion accepts with Enter and Tab; a list must
+            # not continue underneath its popup.
+            self._connect(completion, "show", self._on_completion_shown)
+            self._connect(completion, "hide", self._on_completion_hidden)
+
+    def _on_smart_typing_toggled(self, _modebar, active):
+        settings.get_settings().set(settings.SMART_TYPING, bool(active))
+
+    def _on_source_preedit(self, _view, text):
+        self._preedit = bool(text)
+
+    def _on_completion_shown(self, *_args):
+        self._completion_showing = True
+
+    def _on_completion_hidden(self, *_args):
+        self._completion_showing = False
+
+    def _on_source_key_press(self, view, event):
+        # Fed every key before any guard, so the mirror of bracketcompletion's
+        # state stays current even while smart typing is off.
+        bracket_pending = self._auto_pair_closed()
+        codepoint = Gdk.keyval_to_unicode(event.keyval)
+        buffer = self.document
+        self._auto_pair.key(
+            chr(codepoint) if codepoint else None,
+            bool(event.state & self._BRACKET_IGNORED_MODIFIERS),
+            buffer.get_iter_at_mark(buffer.get_insert()).get_offset(),
+        )
+        if (
+            bracket_pending
+            or not self._smart_typing
+            or self._completion_showing
+            or self._preedit
+            or not self.is_markdown
+            or not view.get_editable()
+            or not view.has_focus()
+            or event.state & self._SMART_BLOCKING_MODIFIERS
+        ):
+            return False
+        decided = self._smart_edit(event)
+        if decided is None or decided[1] is None:
+            return False
+        line, edit = decided
+        self._apply_smart_edit(line, edit)
+        # A consumed key never reaches the split view's own key watch, and
+        # typing in the source is what makes the source lead.
+        if self._link_handlers:
+            self._link.touched(splitview.SOURCE)
+        return True
+
+    def _auto_pair_closed(self):
+        offset = self._auto_pair.offset
+        if offset is None:
+            return False
+        buffer = self.document
+        start = buffer.get_iter_at_offset(offset)
+        end = buffer.get_iter_at_offset(offset + 2)
+        return self._auto_pair.closed_at(buffer.get_text(start, end, True))
+
+    def _smart_edit(self, event):
+        """`(line number, Edit or None)` for this key, or None if it is not ours."""
+        buffer = self.document
+        keyval = event.keyval
+        shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+        has_selection = buffer.get_has_selection()
+        insert = buffer.get_iter_at_mark(buffer.get_insert())
+        if keyval in (Gdk.KEY_Return, Gdk.KEY_KP_Enter):
+            if shift or has_selection:
+                return None
+            line, col = self._smart_line_text(insert), insert.get_line_offset()
+            above = functools.partial(self._smart_lines_above, insert)
+            return insert.get_line(), smarttyping.enter(line, col, above)
+        if keyval in (Gdk.KEY_Tab, Gdk.KEY_KP_Tab, Gdk.KEY_ISO_Left_Tab):
+            if has_selection:
+                return None
+            outdent = shift or keyval == Gdk.KEY_ISO_Left_Tab
+            line, col = self._smart_line_text(insert), insert.get_line_offset()
+            above = functools.partial(self._smart_lines_above, insert)
+            return insert.get_line(), smarttyping.tab(line, col, above, outdent)
+        codepoint = Gdk.keyval_to_unicode(keyval)
+        if has_selection and codepoint and chr(codepoint) in smarttyping.WRAP_CHARS:
+            start, end = buffer.get_selection_bounds()
+            if start.get_line() != end.get_line():
+                return None
+            return start.get_line(), smarttyping.wrap(
+                chr(codepoint),
+                self._smart_line_text(start),
+                start.get_line_offset(),
+                end.get_line_offset(),
+                functools.partial(self._smart_lines_above, start),
+            )
+        return None
+
+    def _smart_line_text(self, where):
+        start = where.copy()
+        start.set_line_offset(0)
+        end = where.copy()
+        if not end.ends_line():
+            end.forward_to_line_end()
+        return self.document.get_text(start, end, True)
+
+    def _smart_lines_above(self, where):
+        """Every line above `where`'s line; nothing below it is copied."""
+        start = where.copy()
+        start.set_line_offset(0)
+        text = self.document.get_text(self.document.get_start_iter(), start, True)
+        return text.split("\n")[:-1]
+
+    def _apply_smart_edit(self, line, edit):
+        buffer = self.document
+        buffer.begin_user_action()
+        try:
+            if edit.end > edit.start:
+                buffer.delete(
+                    buffer.get_iter_at_line_offset(line, edit.start),
+                    buffer.get_iter_at_line_offset(line, edit.end),
+                )
+            if edit.text:
+                buffer.insert(
+                    buffer.get_iter_at_line_offset(line, edit.start), edit.text
+                )
+        finally:
+            buffer.end_user_action()
+
+        def at(offset):
+            where = buffer.get_iter_at_line(line)
+            where.forward_chars(offset)
+            return where
+
+        if edit.selection is not None:
+            buffer.select_range(at(edit.selection[1]), at(edit.selection[0]))
+        else:
+            buffer.place_cursor(at(edit.cursor))
+        self.view.scroll_mark_onscreen(buffer.get_insert())
 
     def _touched(self, pane):
         def handler(*_args):
@@ -2376,6 +2546,9 @@ class TabController:
         self._text_direction = store.get(settings.TEXT_DIRECTION)
         was_watching = self._watch_external
         self._watch_external = bool(store.get(settings.WATCH_EXTERNAL_CHANGES))
+        self._smart_typing = bool(store.get(settings.SMART_TYPING))
+        if self.modebar is not None:
+            self.modebar.set_smart_typing(self._smart_typing)
         if self._watch_external and not was_watching:
             self._start_watch()
         elif was_watching and not self._watch_external:

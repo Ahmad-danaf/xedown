@@ -32,6 +32,7 @@ FRONT_MATTER = "front_matter"
 WORD_COUNT = "word_count"
 TEXT_DIRECTION = "text_direction"
 WATCH_EXTERNAL_CHANGES = "watch_external_changes"
+SMART_TYPING = "smart_typing"
 
 
 class _Setting:
@@ -142,6 +143,7 @@ SETTINGS = (
     BoolSetting(WORD_COUNT, False),
     ChoiceSetting(TEXT_DIRECTION, ("auto", "ltr", "rtl"), "auto"),
     BoolSetting(WATCH_EXTERNAL_CHANGES, True),
+    BoolSetting(SMART_TYPING, True),
 )
 
 # The values `remote_images` held before it became a fetch policy. Disjoint

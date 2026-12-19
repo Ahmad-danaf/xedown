@@ -20,6 +20,7 @@ def test_the_groups_are_the_four_the_brief_asked_for():
         "How the preview looks",
         "How it refreshes",
         "Images and changes made outside xed",
+        "Typing in the Markdown source",
     ]
 
 

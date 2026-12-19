@@ -121,6 +121,7 @@ REQUIRED=(
   "xedown/searchbar.py"
   "xedown/settings.py"
   "xedown/shortcuts.py"
+  "xedown/smarttyping.py"
   "xedown/sourcesync.py"
   "xedown/export.py"
   "xedown/exporter.py"

@@ -92,7 +92,10 @@ and highlight.js copies only with `scripts/update-vendor.sh`.
   for classes; and `UPPER_CASE` for constants.
 - Add regression tests beside the affected logic, including failure and
   security-sensitive paths where relevant.
-- Preserve the rule that xedown never writes to the document text buffer.
+- Preserve the rule that xedown never writes to the document text buffer on
+  its own. The only writes are smart-typing edits: the direct response to a
+  key just pressed in the source view, one undo step, confined to the
+  cursor's line or the selection, and never while smart typing is off.
 - Treat Markdown as untrusted input. Sanitizer, URI, CSP, link-opening, and
   remote-image changes require explicit security tests and documentation.
 - Update user documentation and `CHANGELOG.md` when behavior changes.

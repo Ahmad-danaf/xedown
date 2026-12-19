@@ -6,6 +6,11 @@ It keeps Preview and Markdown in the same tab, so you can read a polished
 document, switch to its source, edit normally in xed, and return to the
 rendered view without opening a browser or another application.
 
+It also helps you write Markdown in xed. Press Enter on a list item and the
+next bullet, number or task box is typed for you; press Tab to nest an item;
+type `*` or `` ` `` over selected text to make it italic, bold or code. This
+smart typing is on by default and one click on the mode bar turns it off.
+
 The preview includes responsive themes, syntax highlighting, search, custom
 CSS, right-to-left layout, external-change watching, and privacy controls for
 remote images. Markdown is treated as untrusted content and rendered through
@@ -23,6 +28,10 @@ an HTML allowlist under a strict content security policy.
 - **Read comfortably.** Four responsive themes follow the desktop's light or
   dark appearance, with adjustable width and text size, and browser-style
   zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`).
+- **Write Markdown faster.** Lists continue when you press Enter (bullets,
+  numbered lists, task lists and quotes), Tab and Shift+Tab nest and un-nest
+  items, and `*`, `_`, `` ` `` or `~` wrap the selected text. Every edit is
+  one Ctrl+Z away.
 - **Treat Markdown as untrusted.** Content is rebuilt through an HTML
   allowlist and displayed under a strict content security policy.
 - **Control remote-image privacy.** Web images are blocked by default and can
@@ -83,6 +92,9 @@ between supported, expected, and unverified configurations.
   line that opens to its fields (or, by preference, shows open or hides).
 - Bundles syntax highlighting for 31 common languages; unknown fences remain
   readable as styled plain code.
+- Helps while you type in the Markdown source: Enter continues a list,
+  Tab nests an item, and typing `*`, `_`, `` ` `` or `~` over a selection
+  wraps it. One button on the mode bar turns it off.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and
   optional case sensitivity.
 - Lists the document's headings in a filterable outline, and jumps to one in
@@ -149,6 +161,13 @@ vulnerability privately are in [SECURITY.md](SECURITY.md).
 | Zoom the preview in / out | `Ctrl+=` (or `Ctrl++`) / `Ctrl+-`, or `Ctrl`+scroll |
 | Reset the preview zoom to 100% | `Ctrl+0` |
 | Print the rendered document (while the preview is showing) | `Ctrl+P` |
+| Continue a list / end it on an empty item (Markdown source) | `Enter` |
+| New line without continuing the list (Markdown source) | `Shift+Enter` |
+| Nest / un-nest a list item (Markdown source) | `Tab` / `Shift+Tab` |
+| Wrap the selection in italic, bold, code or strikethrough (Markdown source) | `*` or `_` (twice for bold), `` ` `` for code, `~` twice for strikethrough |
+
+The last four are smart typing, on by default; the **Smart typing** button at
+the right end of the mode bar turns them off.
 
 The mode and refresh actions also appear in xed's *View* menu; printing and
 exporting are in its *File* menu, above xed's own *Print*.
@@ -161,6 +180,9 @@ exporting are in its *File* menu, above xed's own *Print*.
   raw HTML is placed by the blocks around it. Side by side, the two panes
   are kept in step the same way, so they agree at block boundaries and are
   approximate within a block.
+- Smart typing is the one way xedown writes to your document, and only as the
+  direct result of a key you press. On keyboard layouts where `~` or `` ` ``
+  is a dead key, typing it over a selection does not wrap the selection.
 - Printouts and PDFs have no page numbers or running headers.
 - A formatted copy is held by xed: once xed closes, it can be pasted only
   if a clipboard manager kept it.
@@ -202,6 +224,23 @@ Yes. xedown renders the preview inside the same xed tab. Web links still open
 in your default browser when you choose them, while links to Markdown files can
 open directly in xed.
 
+### How do I make xed continue a Markdown list when I press Enter?
+
+Install xedown. In a Markdown file's source view, Enter on a list item starts
+the next one: `-`, `*` and `+` repeat, `1.` becomes `2.`, a task item starts
+again as `- [ ]`, and a `>` quote continues. Enter on an empty item ends the
+list, and Shift+Enter gives a plain new line. Tab and Shift+Tab nest and
+un-nest an item. xed's own auto-indent copies only spaces, so it does not do
+this by itself.
+
+### Can I turn off automatic list continuation and wrapping?
+
+Yes. Click **Smart typing** at the right end of xedown's mode bar (shown in
+Markdown and Split modes), or switch it off in xedown's Preferences. The
+setting applies to every tab. It never acts outside Markdown files or inside
+fenced code blocks, and it leaves closing brackets and quotes to xed's own
+Bracket Completion plugin. See [Preferences](docs/preferences.md#smart-typing).
+
 ### Does xedown work on every Linux distribution?
 
 The officially tested platform is Linux Mint 22.3 with xed 3.8.9, GTK 3.24,
@@ -227,7 +266,9 @@ document into a browser or a second editor.
 ## Documentation
 
 - [Installation](docs/installation.md) and [uninstalling](docs/uninstall.md)
-- [Preferences](docs/preferences.md) and [preview appearance](docs/themes.md)
+- [Preferences](docs/preferences.md), including
+  [smart typing](docs/preferences.md#smart-typing), and
+  [preview appearance](docs/themes.md)
 - [Remote images and privacy](docs/remote-images.md) and
   [security policy](SECURITY.md)
 - [Accessibility](docs/accessibility.md) — keyboard, contrast, and measured

@@ -6,6 +6,19 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Smart typing in the Markdown source, on by default: Enter on a list item
+  starts the next one (bullets repeat, numbers count up, task items start
+  unchecked, quotes continue) and Enter on an empty item ends the list;
+  Tab and Shift+Tab nest and un-nest a list item; typing `*`, `_`, `` ` ``
+  or `~` over selected text wraps it. Each is one undo step, Shift+Enter
+  always gives a plain new line, and nothing happens inside fenced code. A
+  **Smart typing** button at the right end of the mode bar (Markdown and
+  Split modes) and a Preferences switch turn it off. This is the first time
+  xedown writes to a document, and it does so only as the direct result of
+  a key you press.
+
 ### Changed
 
 - Tabs in fenced code are drawn at xed's own tab width (*Preferences →

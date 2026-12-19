@@ -235,7 +235,8 @@ spelling costs less than a search that can highlight the wrong text.
 switch to Markdown mode and the editor still shows the previous text — and xed
 puts up its own bar offering to reload it.
 
-**Why:** xedown never writes to the text buffer. It renders the preview from
+**Why:** xedown never writes to the text buffer on its own (the only writes
+are smart-typing edits, made as you type). It renders the preview from
 the file on disk when the buffer has no unsaved edits, and leaves the buffer to
 xed, which owns it. xed checks the file when the source view takes keyboard
 focus, and switching to Markdown mode is precisely when that happens — so the
@@ -656,3 +657,19 @@ affected.
 
 **Status:** open. Moving the owner from the tab to xedown as a whole would
 fix closing a tab; quitting xed would still end the copy.
+
+## Wrapping with `~` or `` ` `` does nothing on some keyboard layouts
+
+**What you see:** with smart typing on, selecting a word and typing `*` or
+`_` wraps it, but typing `~` or `` ` `` replaces the selection instead.
+
+**Why:** on layouts where `~` or `` ` `` is a dead key (it waits for the next
+key to build an accented letter, as on US International and many European
+layouts), the key press xedown sees is the dead key, not the character.
+xedown leaves it to xed, which replaces the selection as it always has.
+
+**What to do about it:** press the dead key followed by Space, which types the
+plain character, then type the word's closing mark by hand; or wrap with `*`
+or `_` instead.
+
+**Status:** open.

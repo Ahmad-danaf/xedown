@@ -29,6 +29,7 @@ returning every preference to its shipped value.
 | Remote images / `remote_images` | `never`, `https` | `never` | Whether xedown may fetch HTTPS images globally |
 | Image fallback / `image_fallback` | `placeholder`, `alt`, `hidden` | `placeholder` | How any image that cannot be shown appears |
 | Watch external changes / `watch_external_changes` | Boolean | `true` | Whether Preview follows writes made outside xed |
+| Smart typing / `smart_typing` | Boolean | `true` | List continuation, Tab nesting and selection wrapping in the Markdown source |
 
 Content width and text size are base values; each theme applies its own scale.
 See [Preview appearance](themes.md) for theme details and custom CSS limits.
@@ -90,10 +91,31 @@ blocked remote images, and failed downloads.
 When the file changes on disk and the xed buffer has no unsaved edits, Preview
 updates without replacing the source buffer. With unsaved edits, xedown keeps
 your work and offers **Reload…**, which hands control to xed's own Revert and
-confirmation flow. xedown never writes to your document.
+confirmation flow. xedown never writes to your document on its own; the only
+writes are the smart-typing edits below, made as you type.
 
 Watching can be unsuitable on a network filesystem, and a document opened
 through a symbolic link is not followed. See [Known issues](known-issues.md).
+
+## Smart typing
+
+On by default. Switch it from the **Smart typing** button at the right end of
+the mode bar (shown in Markdown and Split modes) or in Preferences; the
+setting is shared by every tab. It acts only in Markdown files.
+
+- **Enter** on a list item starts the next one: `-`, `*` and `+` repeat,
+  `1.` becomes `2.`, a task item continues as `[ ]`, and a `>` quote
+  continues. Enter on an empty item ends the list. **Shift+Enter** always
+  gives a plain new line.
+- **Tab** on a list item nests it under the item above; **Shift+Tab** moves
+  it back out.
+- **Typing `*`, `_`, `` ` `` or `~` over selected text** wraps it and keeps
+  it selected, so `*` twice makes it bold.
+
+Each of these is one undo step: **Ctrl+Z** puts back exactly what was there
+before the key. Nothing happens inside a fenced code block, while xed's word
+completion popup is open, or right after xed's bracket completion closes a
+bracket. xed already closes brackets and quotes itself, so xedown does not.
 
 ## Settings files
 

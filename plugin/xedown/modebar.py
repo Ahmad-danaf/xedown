@@ -10,7 +10,7 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gdk, GObject, Gtk
 
 from . import a11y, linkcheck, zoom
-from .document_state import Mode, shows_preview
+from .document_state import Mode, shows_preview, shows_source
 
 _STYLE = b"""
 .xedown-modebar {
@@ -71,6 +71,7 @@ class ModeBar(Gtk.Box):
         "zoom-reset-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "outline-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
         "broken-links-requested": (GObject.SignalFlags.RUN_FIRST, None, ()),
+        "smart-typing-toggled": (GObject.SignalFlags.RUN_FIRST, None, (bool,)),
     }
 
     def __init__(self):
@@ -138,7 +139,25 @@ class ModeBar(Gtk.Box):
 
         # Packed from the trailing edge inward, so each later pack_end lands
         # further in. `set_no_show_all` so a show_all() on the tab cannot
-        # reveal either, as the controller does for the frame and WebView.
+        # reveal any of them, as the controller does for the frame and
+        # WebView.
+        #
+        # Outermost: a setting, not a status, so it stays at the bar's very
+        # end while the chips come and go inward of it. Shown only while the
+        # source is on screen, the one place it does anything.
+        self.smart_typing_button = Gtk.ToggleButton()
+        self.smart_typing_button.add(
+            self._make_content("Smart typing", "format-justify-left-symbolic")
+        )
+        self.smart_typing_button.set_relief(Gtk.ReliefStyle.NONE)
+        self.smart_typing_button.set_no_show_all(True)
+        self.smart_typing_button.set_tooltip_text(
+            "Continue lists, nest with Tab, wrap selections with * _ ` ~"
+        )
+        self._name(self.smart_typing_button, a11y.NAMES["smart_typing"])
+        self.smart_typing_button.connect("toggled", self._on_smart_typing_toggled)
+        self.pack_end(self.smart_typing_button, False, False, 0)
+
         self._refresh_button = Gtk.Button()
         self._refresh_button.add(self._make_content("Refresh", "view-refresh-symbolic"))
         self._refresh_button.set_no_show_all(True)
@@ -266,6 +285,10 @@ class ModeBar(Gtk.Box):
                 0,
             )
         content.pack_start(Gtk.Label(label=label), False, False, 0)
+        # Shown here, not left to the bar's show_all(): a button that is
+        # `set_no_show_all` stops show_all() at itself, so its contents would
+        # stay hidden and it would appear as a blank box when revealed.
+        content.show_all()
         return content
 
     @staticmethod
@@ -289,6 +312,17 @@ class ModeBar(Gtk.Box):
         self._updating = False
         self._reading_mode = mode
         self._show_reading()
+        self.smart_typing_button.set_visible(shows_source(mode))
+
+    def set_smart_typing(self, active):
+        """Reflect the setting without emitting smart-typing-toggled."""
+        self._updating = True
+        self.smart_typing_button.set_active(bool(active))
+        self._updating = False
+
+    def _on_smart_typing_toggled(self, button):
+        if not self._updating:
+            self.emit("smart-typing-toggled", button.get_active())
 
     def set_reading(self, words):
         """Show the word count and reading time, or "" to hide it."""
