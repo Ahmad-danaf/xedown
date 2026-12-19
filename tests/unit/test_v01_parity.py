@@ -372,8 +372,9 @@ DELIBERATE_DECLARATIONS = {
     ("pre code", "tab-size"): (
         "tabs are now preserved in fenced code (the sentry preprocessor in "
         "mdext.py), and their stop width is stated rather than left to the "
-        "browser default of 8; 4 is xed's default tabs-size and the width "
-        "the parser expands every other tab to"
+        "browser default of 8. It follows the xed view's tab width through "
+        "--xedown-tab-size; the fallback, 4, is xed's default tabs-size and "
+        "the width the parser expands every other tab to"
     ),
     # v0.1's `code, pre, kbd { font-family }` group already declares `kbd`,
     # so it cannot go in ADDITIONS -- brief 9 styles the key cap itself

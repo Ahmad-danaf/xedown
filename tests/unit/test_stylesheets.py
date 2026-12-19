@@ -292,6 +292,72 @@ def test_an_out_of_range_or_nonsense_width_is_brought_into_range(width, expected
     )
 
 
+# --- the tab width fenced code is drawn at -----------------------------------
+
+
+def test_the_default_tab_width_is_the_parsers_tab_length():
+    # Every tab outside fenced code is expanded by the parser onto
+    # `tab_length` stops, and 4 is also xed's default tabs-size: a tab with
+    # no view to follow draws at the width everything else already uses.
+    tab_length = vendoring.import_markdown().Markdown().tab_length
+    assert stylesheets.PreviewStyle().tab_width == tab_length == 4
+
+
+def test_the_metrics_block_carries_the_tab_width():
+    css = stylesheets.metrics_css(stylesheets.PreviewStyle(tab_width=8))
+    assert "--xedown-tab-size: 8;" in css
+
+
+def test_a_default_style_declares_the_default_tab_width():
+    css = stylesheets.metrics_css(stylesheets.PreviewStyle())
+    assert "--xedown-tab-size: 4;" in css
+
+
+@pytest.mark.parametrize(
+    ("width", "expected"),
+    [
+        (1, 1),
+        (8, 8),
+        (32, 32),
+        # GtkSourceView's own bounds for `tab-width`: whatever xed accepts,
+        # the page draws; anything past it is clamped, not refused.
+        (0, 1),
+        (-3, 1),
+        (33, 32),
+        (10**9, 32),
+        # Not a count of columns at all: the default, never a guess.
+        (None, 4),
+        (True, 4),
+        (False, 4),
+        (8.5, 4),
+        ("8", 4),
+        ("8; color: red", 4),
+        (float("nan"), 4),
+    ],
+)
+def test_a_tab_width_is_brought_into_range(width, expected):
+    # The value is interpolated into CSS, so nothing but a small integer may
+    # reach the page.
+    assert stylesheets.coerce_tab_width(width) == expected
+    assert stylesheets.PreviewStyle(tab_width=width).tab_width == expected
+
+
+def test_from_settings_carries_the_tab_width(tmp_path):
+    # Not a setting -- it is read from the view -- but the controller
+    # rebuilds the style from the store on every broadcast, and a rebuild
+    # that dropped it would put the page back to 4 columns.
+    store = settings.Settings(tmp_path / "settings.json")
+    style = stylesheets.PreviewStyle.from_settings(store, tab_width=8)
+    assert style.tab_width == 8
+    assert stylesheets.PreviewStyle.from_settings(store).tab_width == 4
+
+
+def test_the_tab_width_is_not_a_setting():
+    # xedown follows xed's own value; it adds no preference of its own.
+    names = {s.name for s in settings.SETTINGS}
+    assert not names & {"tab_width", "tab_size", "tabs_size"}
+
+
 def test_from_settings_reads_all_three_keys(tmp_path):
     store = settings.Settings(tmp_path / "settings.json")
     store.set_many(

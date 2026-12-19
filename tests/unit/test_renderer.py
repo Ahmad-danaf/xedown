@@ -240,6 +240,20 @@ def test_the_metrics_the_user_chose_reach_the_page():
     assert "--xedown-text-size: 20px;" in page
 
 
+@pytest.mark.parametrize("purpose", [None, renderer.PURPOSE_PRINT])
+def test_the_views_tab_width_reaches_the_page_and_paper(purpose):
+    # The live preview and a print job render from the same style, so paper
+    # draws tabs at the width the editor does.
+    kwargs = {} if purpose is None else {"purpose": purpose}
+    page = renderer.render_document(
+        "```\n\tx\n```\n",
+        nonce="n",
+        style=stylesheets.PreviewStyle(tab_width=8),
+        **kwargs,
+    )
+    assert "--xedown-tab-size: 8;" in page
+
+
 def test_a_user_stylesheet_is_emitted_after_the_theme():
     user = stylesheets.UserStylesheet(css="/*MINE*/", path="/x.css")
     page = renderer.render_document(

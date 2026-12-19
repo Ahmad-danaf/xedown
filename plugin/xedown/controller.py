@@ -443,9 +443,10 @@ class TabController:
         self._stylesheet_token = stylewatcher.get_watcher().connect(
             self._on_user_stylesheet_changed
         )
-        self._style = stylesheets.PreviewStyle.from_settings(
-            store, user=stylewatcher.get_watcher().current()
-        )
+        self._style = self._rebuilt_style(stylewatcher.get_watcher().current())
+        # xed's tab width, which fenced code in the preview is drawn at. The
+        # property covers both the Preferences value and a modeline.
+        self._connect(self.view, "notify::tab-width", self._on_tab_width_changed)
         self._settings_token = store.connect(self._on_settings_changed)
         # `image_fallback`, not `remote_images`: the first is what to show in
         # place of an image that is not being displayed, the second is the
@@ -2360,9 +2361,7 @@ class TabController:
         store = settings.get_settings()
         # Rebuilt rather than mutated, so the numbers are re-coerced through
         # the same path a fresh tab uses.
-        self._style = stylesheets.PreviewStyle.from_settings(
-            store, user=self._style.user
-        )
+        self._style = self._rebuilt_style(self._style.user)
         previous_display = self._image_display
         previous_direction = self._text_direction
         previous_front_matter = self._front_matter
@@ -2472,6 +2471,41 @@ class TabController:
             else:
                 self.state.preview_stale = True
 
+    def _rebuilt_style(self, user):
+        """The style from the store, plus what the store does not hold.
+
+        The one route every rebuild takes: `user` comes from the stylesheet
+        watcher and the tab width from the view, and a rebuild that dropped
+        either would silently put the page back to its defaults.
+        """
+        return stylesheets.PreviewStyle.from_settings(
+            settings.get_settings(), user=user, tab_width=self._view_tab_width()
+        )
+
+    def _view_tab_width(self):
+        """The view's `tab-width`, or None to draw at the default."""
+        try:
+            return self.view.get_tab_width()
+        except (AttributeError, TypeError):
+            return None
+
+    def _on_tab_width_changed(self, _view, _pspec):
+        """xed's tab width moved: Preferences, or a modeline on load.
+
+        In place, like width and text size -- a custom property the page
+        already reads. The preview keeps the value and re-issues it on its
+        next page ready, so a change that lands while a reload is in flight
+        is not lost to the outgoing page.
+        """
+        if self._style is None:
+            return
+        tab_width = stylesheets.coerce_tab_width(self._view_tab_width())
+        if tab_width == self._style.tab_width:
+            return
+        self._style.tab_width = tab_width
+        if self.preview is not None:
+            self.preview.set_tab_size(tab_width)
+
     def _on_user_stylesheet_changed(self, user):
         """The user's stylesheet moved, or its file changed.
 
@@ -2483,9 +2517,7 @@ class TabController:
             return
         # Rebuilt rather than patched, so a reload carries current metrics
         # even when this races a broadcast that also moved them.
-        self._style = stylesheets.PreviewStyle.from_settings(
-            settings.get_settings(), user=user
-        )
+        self._style = self._rebuilt_style(user)
         self.state.preview_stale = True
         if self._built and self._showing_preview:
             self._reload_preview(restore_scroll=self._current_preview_scroll())

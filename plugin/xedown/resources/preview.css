@@ -257,7 +257,7 @@ pre { overflow-x: auto; }          /* the block scrolls, never the page */
    `tabs-size` and the width the parser expands every other tab to; the
    browser's own default, 8, would draw tabbed code twice as wide as the
    editor does. */
-pre code { padding: 0; background: none; white-space: pre; tab-size: 4; }
+pre code { padding: 0; background: none; white-space: pre; tab-size: var(--xedown-tab-size, 4); }
 
 /* The vendored highlight theme, emitted before this sheet, sets its own
    padding and background on the same selector this rule targets, at the

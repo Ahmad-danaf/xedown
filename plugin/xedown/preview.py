@@ -126,6 +126,10 @@ class PreviewView:
         # after editing in Markdown mode, a theme change -- starts a fresh
         # script that remembers nothing. Re-issued on every page ready.
         self._wrapped_blocks = []
+        # xed's tab width, once the controller has said it. Re-issued on
+        # every page ready: a modeline can move it while a reload is in
+        # flight, and the call would land on the outgoing page.
+        self._tab_size = None
         # Whichever of the page's "ready" message or LoadEvent.FINISHED
         # arrives first does the post-load work. Reset on every
         # `load_document`, not only here, or the second document loaded into
@@ -452,6 +456,19 @@ class PreviewView:
         """Select the rendered document."""
         self.widget.execute_editing_command(WebKit2.EDITING_COMMAND_SELECT_ALL)
 
+    def set_tab_size(self, columns):
+        """Draw tabs in fenced code at `columns`, in place.
+
+        The same route as `set_metrics`: a custom property the stylesheet
+        already reads. `columns` is clamped by the caller and checked again
+        by the page.
+        """
+        self._tab_size = int(columns)
+        self._run(
+            "if (window.xedown && window.xedown.setTabSize) { "
+            f"window.xedown.setTabSize({json.dumps(self._tab_size)}); }}"
+        )
+
     def _run(self, script):
         try:
             self.widget.run_javascript(script, None, None, None)
@@ -666,6 +683,9 @@ class PreviewView:
             return
         if self._follow:
             self.set_follow(True)
+        # Before wrapping, which hangs each line by its tabbed indentation.
+        if self._tab_size is not None:
+            self.set_tab_size(self._tab_size)
         # Before the scroll restore and the search: wrapping changes the
         # page's height and its text nodes, and both of those read them.
         if self._wrapped_blocks:
