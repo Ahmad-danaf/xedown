@@ -1,43 +1,43 @@
-# v1.0 media capture checklist
+# README and docs media
 
-This directory contains real xedown captures. The media is part of the
-compatibility and product evidence; do not replace it with mockups or generated
-UI.
+Real captures of xed 3.8.9 running this repository's xedown on Linux Mint
+22.3 (X11), in the Mint-Y and Mint-Y-Dark themes. Do not replace them with
+mockups or generated UI.
 
-Capture from the officially supported Linux Mint 22.3, xed 3.8.9, Python
-3.12.3, WebKitGTK 2.52.3 / API 4.1, X11 environment.
+## Files
 
-## Captured files
+| File | Shows | Used in |
+| --- | --- | --- |
+| `xedown-demo.gif` | Split view: Enter continues a task list, Tab nests an item, `**` bolds a selected word, and the preview follows each key | README (top) |
+| `outline.png` | The Outline popover on a document with nested headings, and the broken-link chip | README |
+| `broken-links.png` | The broken-link list opened from the chip | README |
+| `preview-light.png`, `preview-dark.png` | The same document in the light and dark desktop appearance | README |
+| `remote-images-blocked.png` | A blocked remote image's placeholder and the mode bar's Load button | README |
+| `preferences.png` | The whole Markdown Preview Settings window | `docs/preferences.md` |
 
-- `xedown-demo.gif` — an 8–12 second loop: Preview with the mode bar visible,
-  switch to Markdown, make an obvious edit, switch back, and show the rendered
-  result. Keep a higher-quality MP4 or WebM source outside Git or alongside it
-  if its size is reasonable.
-- `preview-repository.png` — hero capture using the Repository theme and a
-  polished, non-personal fixture containing a heading, prose, task list, table,
-  code block, and local image.
-- `preview-markdown.png` — the same document and approximate section in source
-  mode, suitable for a side-by-side comparison.
-- `preview-dark.png` — the edited document in dark appearance.
-- `preview-light.png` — the same document in light appearance, captured from a
-  fresh xed process after changing both the desktop theme and xed's own dark
-  preference, then restoring both.
-- `preferences.png` — the complete preferences window with all groups legible.
-- `remote-images-blocked.png` — a blocked-image placeholder and the mode-bar
-  image count/Load control.
+## Recapturing
 
-## Capture rules
+```bash
+scripts/capture-media/capture.sh            # writes into docs/assets/
+scripts/capture-media/capture.sh /tmp/out   # or anywhere else, to compare first
+```
 
-- Remove usernames, home paths, notifications, unrelated tabs, and personal
-  documents.
-- Keep the **Preview | Markdown** bar visible in workflow images.
-- Use consistent window dimensions and desktop appearance.
-- Capture PNG at native scale; do not upscale.
-- Optimize without making UI text blurry.
-- Give every image meaningful Markdown alt text when adding it to README.md.
-- Record the capture and optimization commands in the release pull request.
+The script runs real xed with the working tree's xedown on a nested X display
+(Xephyr and metacity), with a throwaway home folder, dconf database, GTK
+settings and xedown settings, so it never touches your desktop, your xed
+settings or your installed plugin. The demo documents are in
+`scripts/capture-media/doc/`. It needs Xephyr, metacity, xdotool,
+dbus-run-session, ffmpeg with x11grab, and the system `python3` with `gi` and
+PIL. A run takes about three minutes.
 
-The README uses the demo as its primary visual, the light/dark pair to show
-live appearance support, and the blocked-image capture where privacy behavior
-is explained. `preview-markdown.png`, `preview-repository.png`, and
-`preferences.png` remain available for release notes and focused guides.
+Clicks are aimed at fixed positions in a 1200×720 window. After a change to
+the mode bar, the tab strip or the demo documents, check every image before
+committing it.
+
+## Rules
+
+- No usernames, real home paths, notifications or personal documents. The
+  script uses a fake home, so window titles read `~/Projects/garden-monitor`.
+- Keep the **Preview | Markdown | Split** bar visible in workflow images.
+- Native scale, no upscaling; PNGs are saved optimized.
+- Give every image meaningful alt text where it is used.

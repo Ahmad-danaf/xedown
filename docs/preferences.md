@@ -5,7 +5,7 @@ Open **Markdown Preview Settings** from either:
 - *View → Markdown Preview Settings*; or
 - *Preferences → Plugins → Xedown → Preferences*.
 
-![Markdown Preview Settings showing file-opening, appearance, refresh, image, and external-change preferences](assets/preferences.png)
+![Markdown Preview Settings showing every group: how files open, how the preview looks, how it refreshes, images and changes made outside xed, and typing in the Markdown source](assets/preferences.png)
 
 Changes normally apply to every open xedown tab as you make them. **Default
 mode** applies only when a new tab is built. **Restore defaults** asks before
