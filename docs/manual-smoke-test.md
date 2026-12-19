@@ -286,6 +286,15 @@ explained inline below.
 | 182 | Turn on *Preferences → Show word count and reading time*; switch between Preview, Markdown and Split, and type a few words side by side | A dimmed "N words · M min read" at the end of the mode bar in Preview and Split, gone in Markdown; side by side the count follows your typing |
 | 183 | With xed's autosave on and set to one minute (*Preferences → Editor*), open a `.md` file and type steadily through at least two autosaves, in Markdown mode and side by side; then, with an unsaved edit, run `touch` on the file | No *This file changed on disk* bar at any point. Then run `echo '# Changed' >> file.md` with an unsaved edit: the bar does appear, as in row 86 |
 | 184 | Open a `.md` file with a fenced code block whose lines are indented with tabs, set *Preferences → Editor → Tab width* to 8, then back to 4; turn on wrapping for that block and repeat; then print it to PDF and export it as HTML at width 8 | The block's tab stops follow each change at once, with no reload and no jump in scroll, matching the source view's alignment; a wrapped block's continuation lines still hang under their own indentation; the PDF and the HTML file draw tabs at 8 columns |
+| 185 | In Markdown mode, type `- one`, press Enter, type `two`, press Enter twice | `- two` follows `- one`; the second Enter on the empty `- ` removes it and leaves an empty line |
+| 186 | Type `3. three`, press Enter; type `- [x] done`, press Enter; type `> quoted`, press Enter | `4. ` starts the next line; then `- [ ] `; then `> ` |
+| 187 | On `- one`, press Enter, then Ctrl+Z once | Back to `- one` with the cursor at its end and no new line |
+| 188 | On `- one`, press Shift+Enter | A plain new line with no `- ` |
+| 189 | Type `- a`, Enter, `b`, then Tab; then Shift+Tab | `b` moves under `a` as `  - b`, then back out to `- b` |
+| 190 | Select a word and type `*` twice; select another and type `` ` `` | `**word**` with the word still selected; `` `word` `` |
+| 191 | Inside a fenced code block, type `- x` and press Enter | A plain new line; no `- ` is added |
+| 192 | Click **Smart typing** on the mode bar so it is off, then press Enter on a list item; switch to Preview, then back; open Preferences | A plain new line; the button is hidden in Preview and shown, still off, in Markdown and Split; the Preferences switch is off too. Turn it back on |
+| 193 | Enable xed's Word Completion plugin (*Preferences → Plugins*), type the start of a word that appears earlier in a list item so its popup opens, and press Tab, then Enter | The popup's suggestion is accepted each time; the item is not nested and no new list item starts |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

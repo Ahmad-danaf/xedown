@@ -83,6 +83,9 @@ between supported, expected, and unverified configurations.
   line that opens to its fields (or, by preference, shows open or hides).
 - Bundles syntax highlighting for 31 common languages; unknown fences remain
   readable as styled plain code.
+- Helps while you type in the Markdown source: Enter continues a list,
+  Tab nests an item, and typing `*`, `_`, `` ` `` or `~` over a selection
+  wraps it. One button on the mode bar turns it off.
 - Searches rendered text with `Ctrl+F`, match counts, wrapping navigation, and
   optional case sensitivity.
 - Lists the document's headings in a filterable outline, and jumps to one in
@@ -161,6 +164,9 @@ exporting are in its *File* menu, above xed's own *Print*.
   raw HTML is placed by the blocks around it. Side by side, the two panes
   are kept in step the same way, so they agree at block boundaries and are
   approximate within a block.
+- Smart typing is the one way xedown writes to your document, and only as the
+  direct result of a key you press. On keyboard layouts where `~` or `` ` ``
+  is a dead key, typing it over a selection does not wrap the selection.
 - Printouts and PDFs have no page numbers or running headers.
 - A formatted copy is held by xed: once xed closes, it can be pasted only
   if a clipboard manager kept it.
