@@ -2423,6 +2423,10 @@ class TabController:
         also change whether the tab is Markdown. Without this the menu kept a
         stale answer: greyed out on a Markdown tab.
         """
+        if not self._active:
+            # Scheduled from do_activate as an idle callback: the tab can be
+            # closed before it runs, and then there is nothing to refresh.
+            return False
         window = self.view.get_toplevel()
         activatable = getattr(window, "_xedown_window_activatable", None)
         if activatable is not None:
