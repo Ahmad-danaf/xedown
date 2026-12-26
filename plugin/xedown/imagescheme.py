@@ -244,10 +244,9 @@ def _fail(request, message):
 def shutdown():
     """Stop taking new fetches, and release this fetcher's resources.
 
-    Queued work is cancelled; work already running is not -- the
-    interpreter joins those threads at exit either way, and `MAX_TOTAL_S`
-    (the wall-clock deadline on one fetch, not the socket timeout) is what
-    bounds how long that can delay closing xed. Callers whose fetch
+    Queued work is cancelled, and running work has its connections cut and
+    is waited for, briefly, so no fetch is inside OpenSSL when xed exits
+    (see `imagefetch.Connections` for the crash that prevents). Callers whose fetch
     was already queued when this runs and whose callback never fires as a
     result are a pre-existing, documented residual of `Fetcher.shutdown()`
     itself (it clears its waiters without answering them); this module

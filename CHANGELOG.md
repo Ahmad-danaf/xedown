@@ -6,6 +6,14 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- xed no longer crashes as it closes while a remote image is still loading.
+  If a fetch was in the middle of its secure connection when xed exited,
+  the whole process could segfault (more often on a busy machine). Closing
+  xed, or the last Markdown tab, now cuts any running fetch and waits at
+  most a second for it to stop, instead of leaving it running.
+
 ## [1.2.0] - 2026-12-19
 
 ### Added

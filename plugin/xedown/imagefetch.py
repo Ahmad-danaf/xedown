@@ -11,8 +11,13 @@ attempts a second for as long as the reader keeps typing.
 """
 
 import collections
+import concurrent.futures
+import functools
+import http.client
+import socket
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -40,6 +45,95 @@ _FAILURE_WEIGHT = 256
 # An upper bound rather than a target: `read1` hands back whatever one recv
 # produced. This only caps how much a single read can be waiting for.
 _CHUNK_BYTES = 64 * 1024
+
+# How long `Fetcher.shutdown` waits for running fetches to end once their
+# connections are cut. Cutting one ends it within milliseconds; the bound is
+# for a worker stuck where no socket reaches it (a DNS lookup, a PAC script),
+# which is never inside OpenSSL and will be refused a connection when it
+# comes back. Waiting runs on the main thread, so it stays short.
+SHUTDOWN_WAIT_S = 1.0
+
+
+class Connections:
+    """The sockets running fetches have open, so shutting down can cut them.
+
+    This exists because of how xed exits. Straight after its last window
+    closes, `exit()` runs libcrypto's atexit cleanup, which frees OpenSSL's
+    global locks. A fetch thread still inside a TLS handshake then takes a
+    freed lock and the whole process segfaults (`pthread_rwlock_wrlock` <-
+    `CRYPTO_THREAD_write_lock`, under Python's `_ssl`). The interpreter does
+    not join these threads first: xed never finalizes it before exiting.
+
+    `close()` shuts every tracked socket down, which makes a blocked
+    handshake or read fail at once, and refuses any connection asked for
+    afterwards. A duplicate of each socket's descriptor is what is kept:
+    `SSLContext.wrap_socket` detaches the socket object it is given before
+    the handshake starts, so the original could no longer be shut down at
+    the one moment it matters. Shutting down a duplicate ends the
+    connection for every descriptor that shares it.
+
+    It also holds the one TLS context every connection uses. Building a
+    context parses the whole system CA bundle inside OpenSSL, before there
+    is any socket to cut, and on a busy machine that alone outlasted the
+    shutdown wait. `Fetcher` builds it up front on the thread that creates
+    the fetcher, so a worker never does.
+    """
+
+    def __init__(self):
+        self._lock = threading.Lock()
+        self._open = {}  # thread ident -> [duplicate sockets]
+        self.closed = False
+        self.context = None
+
+    def ssl_context(self):
+        """The shared TLS context, built on first use.
+
+        Configured as `http.client` configures its own default one.
+        """
+        with self._lock:
+            if self.context is None:
+                context = ssl.create_default_context()
+                context.set_alpn_protocols(["http/1.1"])
+                if context.post_handshake_auth is not None:
+                    context.post_handshake_auth = True
+                self.context = context
+            return self.context
+
+    def check(self):
+        """Raise if no new connection may be made."""
+        if self.closed:
+            raise ConnectionAbortedError("xedown is shutting down")
+
+    def track(self, sock):
+        """Remember `sock` for `close()`; raise, closing it, if already closed."""
+        duplicate = sock.dup()
+        with self._lock:
+            if not self.closed:
+                self._open.setdefault(threading.get_ident(), []).append(duplicate)
+                return
+        duplicate.close()
+        sock.close()
+        raise ConnectionAbortedError("xedown is shutting down")
+
+    def release_thread(self):
+        """Forget the calling thread's sockets once its fetch is over."""
+        with self._lock:
+            duplicates = self._open.pop(threading.get_ident(), [])
+        for duplicate in duplicates:
+            duplicate.close()
+
+    def close(self):
+        """Cut every tracked connection and refuse new ones."""
+        with self._lock:
+            self.closed = True
+            duplicates = [d for group in self._open.values() for d in group]
+            self._open.clear()
+        for duplicate in duplicates:
+            try:
+                duplicate.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # already closed by the other end, or never connected
+            duplicate.close()
 
 
 def _now():
@@ -243,8 +337,6 @@ def _read_body(response, deadline=None):
 
     Chunked against a wall-clock `deadline`, because the opener's timeout is
     a *socket* timeout that a server dripping bytes satisfies indefinitely.
-    The fetch runs on a non-daemon worker the interpreter joins at exit, so
-    an unbounded read is an unbounded wait for anyone closing xed --
     `deadline` is what makes the documented 15 seconds true.
     """
     subtype = _subtype(response.headers.get("Content-Type"))
@@ -325,7 +417,14 @@ class Fetcher:
         executor=None,
         dispatch=None,
     ):
-        self._opener = opener if opener is not None else _urllib_opener
+        self.connections = Connections()
+        if opener is None:
+            # Here, not in a worker: see `Connections`.
+            self.connections.ssl_context()
+            opener = functools.partial(_urllib_opener, connections=self.connections)
+        self._opener = opener
+        self._running_lock = threading.Lock()
+        self._running = set()  # futures of fetches a worker has not finished
         self._resolver = resolver
         self._network_available = network_available
         self._proxies_for = proxies_for
@@ -379,18 +478,24 @@ class Fetcher:
         self._waiting[url] = [on_done]
         self._start(url)
 
-    def shutdown(self):
-        """Stop taking new work. Running fetches are not interrupted.
+    def shutdown(self, wait_s=SHUTDOWN_WAIT_S):
+        """Stop every fetch, running ones included, and wait for them to end.
 
-        `cancel_futures=True` cancels only *queued* work; anything running
-        finishes, and the interpreter joins the workers at exit anyway. So
-        this does not bound exit time -- `MAX_TOTAL_S` does. `TIMEOUT_S`
-        cannot: a server dribbling bytes never trips a socket timeout.
+        Queued work is cancelled. Running work has its connections cut (see
+        `Connections`) and is then waited for, up to `wait_s`, so that no
+        worker is still inside OpenSSL when xed exits a moment later. The
+        interpreter does not join these threads at exit; this is the only
+        place they are waited for.
         """
         self._waiting.clear()
+        self.connections.close()
         executor = self._executor
         if executor is not None and hasattr(executor, "shutdown"):
             executor.shutdown(wait=False, cancel_futures=True)
+        with self._running_lock:
+            running = list(self._running)
+        if running and wait_s > 0:
+            concurrent.futures.wait(running, timeout=wait_s)
 
     def _start(self, url):
         def work():
@@ -408,12 +513,22 @@ class Fetcher:
                 # Leaving the URL in flight would strand its waiters and
                 # never return the pending slot.
                 result = _refuse(NETWORK, str(exc))
+            finally:
+                self.connections.release_thread()
             self._schedule(lambda: self._settle(url, result))
 
         if self._executor is None:
             work()
-        else:
-            self._executor.submit(work)
+            return
+        future = self._executor.submit(work)
+        if isinstance(future, concurrent.futures.Future):
+            with self._running_lock:
+                self._running.add(future)
+            future.add_done_callback(self._forget_future)
+
+    def _forget_future(self, future):
+        with self._running_lock:
+            self._running.discard(future)
 
     def _schedule(self, thunk):
         if self._dispatch is None:
@@ -434,11 +549,44 @@ class Fetcher:
             sys.stderr.write(f"xedown: an image callback failed: {exc}\n")
 
 
-def _urllib_opener(url, headers, timeout, proxies):
+def _tracked_https_handler(connections):
+    """An HTTPS handler whose every socket is in `connections`.
+
+    The check comes before the connection object exists, and the connection
+    is handed the shared context rather than building its own. The
+    socket is tracked between connecting and the handshake, which is where
+    a fetch spends its time inside OpenSSL waiting on the server.
+    """
+    import urllib.request
+
+    class _TrackedConnection(http.client.HTTPSConnection):
+        def connect(self):
+            # `HTTPSConnection.connect` with one step added: the plain
+            # socket (tunnelled through a proxy, if any) is tracked before
+            # it is wrapped.
+            http.client.HTTPConnection.connect(self)
+            connections.track(self.sock)
+            server_hostname = self._tunnel_host or self.host
+            self.sock = self._context.wrap_socket(
+                self.sock, server_hostname=server_hostname
+            )
+
+    class _TrackedHandler(urllib.request.HTTPSHandler):
+        def https_open(self, req):
+            connections.check()
+            return self.do_open(
+                _TrackedConnection, req, context=connections.ssl_context()
+            )
+
+    return _TrackedHandler()
+
+
+def _urllib_opener(url, headers, timeout, proxies, connections=None):
     """The real opener. Redirects are handled by `fetch_once`, not here.
 
     `timeout` is only a socket timeout, bounding each network operation; the
-    transfer as a whole is bounded by `fetch_once`'s deadline.
+    transfer as a whole is bounded by `fetch_once`'s deadline. With
+    `connections`, every socket is tracked there so a shutdown can cut it.
     """
     import urllib.request
 
@@ -448,8 +596,9 @@ def _urllib_opener(url, headers, timeout, proxies):
             # is removed outright and `fetch_once` follows hops itself.
             return None
 
-    opener = urllib.request.build_opener(
-        _NoRedirects(), urllib.request.ProxyHandler(proxies or {})
-    )
+    handlers = [_NoRedirects(), urllib.request.ProxyHandler(proxies or {})]
+    if connections is not None:
+        handlers.append(_tracked_https_handler(connections))
+    opener = urllib.request.build_opener(*handlers)
     request = urllib.request.Request(url, headers=headers)
     return opener.open(request, timeout=timeout)

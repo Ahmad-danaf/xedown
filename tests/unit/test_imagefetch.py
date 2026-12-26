@@ -786,3 +786,226 @@ def test_a_reclaimed_slot_lets_the_next_request_fetch_again():
 
     assert len(opener.calls) == 1
     assert seen[0].ok
+
+
+# --- shutting down with a fetch still running ------------------------------
+#
+# xed exits straight after its last window closes, and libcrypto frees its
+# global locks in an atexit handler as it goes. A fetch thread still inside a
+# TLS handshake at that moment touches a freed lock and the whole process
+# segfaults (two core dumps: `pthread_rwlock_wrlock` <- `CRYPTO_THREAD_write_lock`
+# <- `ENGINE_pkey_asn1_find_str`, under Python's `_ssl`). So shutting down
+# must end every running fetch, not merely stop queued ones.
+
+
+class _SilentServer:
+    """Accepts TCP connections and never says a word: a TLS handshake against
+    it blocks in OpenSSL waiting for the ServerHello, which is exactly where a
+    fetch was when xed crashed."""
+
+    def __init__(self):
+        import socket
+        import threading
+
+        self.sock = socket.socket()
+        self.sock.bind(("127.0.0.1", 0))
+        self.sock.listen(8)
+        self.port = self.sock.getsockname()[1]
+        self.accepted = []
+        self._thread = threading.Thread(target=self._accept, daemon=True)
+        self._thread.start()
+
+    def _accept(self):
+        while True:
+            try:
+                conn, _ = self.sock.accept()
+            except OSError:
+                return
+            self.accepted.append(conn)
+
+    def close(self):
+        for conn in self.accepted:
+            conn.close()
+        self.sock.close()
+
+
+def _run_in_thread(function):
+    import threading
+
+    outcome = {}
+
+    def target():
+        try:
+            outcome["value"] = function()
+        except BaseException as exc:  # noqa: BLE001 - recorded for the assertion
+            outcome["error"] = exc
+
+    thread = threading.Thread(target=target, daemon=True)
+    thread.start()
+    return thread, outcome
+
+
+def _wait_until(predicate, timeout=5.0):
+    import time
+
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        if predicate():
+            return True
+        time.sleep(0.01)
+    return False
+
+
+def test_closing_the_connections_ends_a_handshake_that_is_already_running():
+    server = _SilentServer()
+    connections = imagefetch.Connections()
+    try:
+        thread, outcome = _run_in_thread(
+            lambda: imagefetch._urllib_opener(
+                f"https://127.0.0.1:{server.port}/a.png",
+                {},
+                30,
+                None,
+                connections=connections,
+            )
+        )
+        assert _wait_until(lambda: server.accepted), "the fetch never connected"
+        assert thread.is_alive(), "the handshake should be waiting on the server"
+
+        connections.close()
+
+        thread.join(timeout=3)
+        assert not thread.is_alive(), "the handshake was still running after close"
+        assert "error" in outcome
+    finally:
+        server.close()
+
+
+def test_a_closed_set_of_connections_refuses_to_open_another():
+    server = _SilentServer()
+    connections = imagefetch.Connections()
+    connections.close()
+    try:
+        thread, outcome = _run_in_thread(
+            lambda: imagefetch._urllib_opener(
+                f"https://127.0.0.1:{server.port}/a.png",
+                {},
+                30,
+                None,
+                connections=connections,
+            )
+        )
+        thread.join(timeout=3)
+        assert not thread.is_alive()
+        assert "error" in outcome
+        assert server.accepted == [], "nothing may connect once closed"
+    finally:
+        server.close()
+
+
+class _SlowOpener:
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.finished = []
+
+    def __call__(self, url, headers, timeout, proxies):
+        import time
+
+        time.sleep(self.seconds)
+        self.finished.append(url)
+        return StubResponse(body=PNG_1X1)
+
+
+def test_shutdown_waits_for_a_fetch_that_is_already_running():
+    import concurrent.futures
+
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    opener = _SlowOpener(0.3)
+    fetcher = make_fetcher(opener, executor, dispatch=lambda thunk: None)
+    fetcher.request("https://e.com/a.png", lambda r: None)
+    assert _wait_until(lambda: executor._threads), "the worker never started"
+
+    fetcher.shutdown()
+
+    assert opener.finished == [
+        "https://e.com/a.png"
+    ], "shutdown returned while the fetch was still running"
+
+
+def test_shutdown_gives_up_waiting_after_its_bound():
+    import concurrent.futures
+    import time
+
+    executor = concurrent.futures.ThreadPoolExecutor(max_workers=1)
+    opener = _SlowOpener(3)
+    fetcher = make_fetcher(opener, executor, dispatch=lambda thunk: None)
+    fetcher.request("https://e.com/a.png", lambda r: None)
+    assert _wait_until(lambda: executor._threads)
+
+    started = time.monotonic()
+    fetcher.shutdown(wait_s=0.2)
+
+    assert time.monotonic() - started < 1.5, "a stuck fetch must not hold up xed"
+
+
+def test_shutdown_with_an_executor_that_returns_no_future_does_not_wait():
+    # `ManualExecutor` and anything like it: nothing to wait on, no error.
+    executor = ManualExecutor()
+    fetcher = make_fetcher(StubOpener(StubResponse(body=PNG_1X1)), executor)
+    fetcher.request("https://e.com/a.png", lambda r: None)
+    fetcher.shutdown()
+
+
+def test_the_tls_context_is_built_with_the_fetcher_not_in_a_worker(monkeypatch):
+    # Building one parses the whole system CA bundle inside OpenSSL, before
+    # any socket exists for a shutdown to cut. In a worker, on a busy machine,
+    # that outlasted the shutdown wait and was the second crash's stack
+    # (`OSSL_DECODER` under `_ssl`, no handshake frames). Built once, here,
+    # on the thread that creates the fetcher, it is never in a worker at all.
+    import ssl
+    import threading
+
+    built_on = []
+    real = ssl.create_default_context
+
+    def recording(*args, **kwargs):
+        built_on.append(threading.get_ident())
+        return real(*args, **kwargs)
+
+    monkeypatch.setattr(ssl, "create_default_context", recording)
+    fetcher = imagefetch.Fetcher(resolver=public, executor=ManualExecutor())
+
+    assert built_on == [threading.get_ident()]
+    assert fetcher.connections.context is not None
+
+
+def test_every_connection_reuses_the_one_tls_context():
+    server = _SilentServer()
+    connections = imagefetch.Connections()
+    context = connections.ssl_context()
+    used = []
+    real_wrap = context.wrap_socket
+
+    def recording_wrap(sock, *args, **kwargs):
+        used.append(context)
+        return real_wrap(sock, *args, **kwargs)
+
+    context.wrap_socket = recording_wrap
+    try:
+        for _ in range(2):
+            _thread, _outcome = _run_in_thread(
+                lambda: imagefetch._urllib_opener(
+                    f"https://127.0.0.1:{server.port}/a.png",
+                    {},
+                    30,
+                    None,
+                    connections=connections,
+                )
+            )
+            assert _wait_until(lambda: len(used) >= 1)
+            connections.release_thread()
+        assert _wait_until(lambda: len(used) == 2)
+        assert connections.ssl_context() is context
+    finally:
+        connections.close()
+        server.close()

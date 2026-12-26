@@ -32,12 +32,11 @@ MAX_BYTES = 8 * 1024 * 1024
 # satisfies it forever, which is why the deadline below exists as well.
 TIMEOUT_S = 5
 
-# Wall-clock seconds for one whole fetch, redirects included. This is what
-# actually bounds how long closing xed can be delayed: the fetch runs on a
-# non-daemon worker thread that the interpreter joins at exit, so a fetch that
-# will not end is a shutdown that will not finish. Generous for any image
-# inside an 8 MB cap on an ordinary link, and short enough to be an honest
-# worst case to write down.
+# Wall-clock seconds for one whole fetch, redirects included: the bound on a
+# fetch that a slow server would otherwise keep alive forever. (It does not
+# bound closing xed; a shutdown cuts running fetches -- see
+# `imagefetch.Connections`.) Generous for any image inside an 8 MB cap on an
+# ordinary link.
 MAX_TOTAL_S = 15
 
 MAX_REDIRECTS = 3
