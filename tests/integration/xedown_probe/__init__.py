@@ -2445,6 +2445,14 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         self._background_tab = self.window.create_tab_from_location(
             Gio.File.new_for_path(path), None, 0, False, False
         )
+        # Let it finish loading while still in the background, as a file
+        # opened alongside others does: xed re-runs update_state when the
+        # active tab's load ends, which would hide the bug if the switch
+        # came first.
+        self._schedule(1200, self.step_background_md_switch)
+        return False
+
+    def step_background_md_switch(self):
         self.window.set_active_tab(self._background_tab)
         self._schedule(1200, self.step_background_md_sensitivity)
         return False
