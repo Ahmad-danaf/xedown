@@ -30,6 +30,7 @@ runner's one allowlisted xed-core assertion honest.
 import itertools
 import os
 import sys
+import time
 import weakref
 
 # Before every other import that could reach xedown: the wrap has to see
@@ -44,6 +45,10 @@ leakhooks.install()
 import traceback
 
 import gi
+
+# A step returns this to be run again after that many milliseconds: it is
+# waiting on a condition rather than a fixed delay, and owns its deadline.
+_RETRY_MS = 200
 
 gi.require_version("Gtk", "3.0")
 gi.require_version("Xed", "1.0")
@@ -834,13 +839,21 @@ def _scenario_close_with_fetches_in_flight(probe):
             controller._on_load_images_requested(controller.modebar)
 
     def verify_outstanding():
-        _check_live_preview("fetches-in-flight", [_state["tab"]])
         if CONTROL:
+            _check_live_preview("fetches-in-flight", [_state["tab"]])
             return
         from xedown import imagescheme
 
         fetcher = imagescheme.get_fetcher()
         outstanding = [u for u in fetcher._waiting if "probe=shutdown-" in u]
+        # Polled rather than read once: on a busy machine the page can take
+        # seconds to ask for its images. Once asked for, each stays pending
+        # until its 5s socket timeout, so the 4s cap still closes the window
+        # with them outstanding.
+        _state.setdefault("outstanding_deadline", time.monotonic() + 4)
+        if not outstanding and time.monotonic() < _state["outstanding_deadline"]:
+            return _RETRY_MS
+        _check_live_preview("fetches-in-flight", [_state["tab"]])
         _record(
             "fetches-in-flight-actually-outstanding",
             len(outstanding) > 0,
@@ -1297,10 +1310,14 @@ class XedownShutdownProbe(GObject.Object, Xed.WindowActivatable):
         def run():
             _, step = self._steps[index]
             try:
-                step()
+                again = step()
             except Exception:  # noqa: BLE001 - a crash must become a FAIL, not silence
                 _record(f"crash-in-step-{index}", False, traceback.format_exc())
                 _finish()
+                return False
+            if again == _RETRY_MS:
+                # The step is waiting on a condition and owns its deadline.
+                GLib.timeout_add(_RETRY_MS, run)
                 return False
             if index + 1 < len(self._steps):
                 self._schedule(index + 1)

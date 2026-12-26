@@ -209,6 +209,17 @@ _REMOTE_REDIRECT_MD = (
 _REMOTE_CLOSE_PENDING_MD = (
     f"# Close With Fetch Pending\n\n![never resolves]({_REMOTE_HANGING_URL_2})\n"
 )
+
+
+def _describe_result(result):
+    """A fetch result in a FAIL message: what happened, not just that."""
+    if result is None:
+        return "nothing"
+    if result.ok:
+        return "an image"
+    return f"{result.error} ({result.detail})"
+
+
 _CSP_JS = (
     "(function () {"
     "  var m = document.querySelector('meta[http-equiv=\"Content-Security-Policy\"]');"
@@ -4097,6 +4108,11 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
         # regression is fixed, not merely absent because nothing was
         # actually pending.
         controller._reload_preview(restore_scroll=controller._current_preview_scroll())
+        # Polled up to a short deadline rather than read once at 900ms: a busy
+        # machine can take longer than that to finish the reload. The cap
+        # stays inside the image's own 5s socket timeout, which is what keeps
+        # "still pending" meaningful.
+        self._scroll_check_deadline = time.monotonic() + 2.5
         self._schedule(900, self.step_remote_scroll_check)
         return False
 
@@ -4105,6 +4121,12 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
 
         def on_complete(value):
             still_pending = value == "false"
+            if (
+                not (still_pending and controller.preview.last_scroll > 0.3)
+                and time.monotonic() < self._scroll_check_deadline
+            ):
+                self._schedule(250, self.step_remote_scroll_check)
+                return
             record(
                 "scroll-restored-without-waiting-for-images",
                 still_pending and controller.preview.last_scroll > 0.3,
@@ -4138,13 +4160,20 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             self._schedule(300, self.step_remote_close_pending_setup)
             return False
         controller._on_load_images_requested(controller.modebar)
-        self._schedule(3000, self.step_remote_redirect_check)
+        # Polled rather than read once at 3s: on a busy machine the reload
+        # and the two real requests can take longer. Nothing here hangs on
+        # purpose, so a generous cap costs only a failing run's time.
+        self._redirect_deadline = time.monotonic() + 12
+        self._schedule(1000, self.step_remote_redirect_check)
         return False
 
     def step_remote_redirect_check(self):
         controller = self._redirect_controller
 
         def on_loaded(value):
+            if value != "true" and time.monotonic() < self._redirect_deadline:
+                self._schedule(300, self.step_remote_redirect_check)
+                return
             record(
                 "remote-images-redirect-followed",
                 value == "true",
@@ -4176,18 +4205,30 @@ class XedownProbe(GObject.Object, Xed.WindowActivatable):
             self._schedule(300, self.step_remote_images_done)
             return False
         controller._on_load_images_requested(controller.modebar)
-        self._schedule(700, self.step_remote_close_pending_verify)
+        self._close_pending_deadline = time.monotonic() + 4
+        self._schedule(200, self.step_remote_close_pending_verify)
         return False
 
     def step_remote_close_pending_verify(self):
         # The guard against a vacuous pass: without this, a fetch that
         # happened to already have settled by the time the tab closes would
         # let the teardown check below pass for proving nothing at all.
+        # Polled rather than read once after a fixed wait: on a busy machine
+        # the page can take seconds to ask for the image at all. Once asked
+        # for, the fetch stays pending until its 5s socket timeout, so the
+        # 4s cap lands inside that.
         fetcher = xedown_imagescheme.get_fetcher()
+        if (
+            _REMOTE_HANGING_URL_2 not in fetcher._waiting
+            and time.monotonic() < self._close_pending_deadline
+        ):
+            self._schedule(200, self.step_remote_close_pending_verify)
+            return False
         record(
             "tab-close-with-fetches-pending-actually-pending",
             _REMOTE_HANGING_URL_2 in fetcher._waiting,
-            f"waiting: {sorted(fetcher._waiting)!r}",
+            f"waiting: {sorted(fetcher._waiting)!r}; "
+            f"cached: {_describe_result(fetcher.cached(_REMOTE_HANGING_URL_2))}",
         )
         self.window.close_tab(self._close_pending_tab)
         self._schedule(600, self.step_remote_close_pending_check)
