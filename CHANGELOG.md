@@ -6,6 +6,8 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-26
+
 ### Fixed
 
 - xed no longer crashes as it closes while a remote image is still loading.

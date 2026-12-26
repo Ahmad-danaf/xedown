@@ -111,15 +111,15 @@ possibly executable local file to the desktop. See
 On Linux Mint, open a terminal and run:
 
 ```bash
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.2.0/xedown-1.2.0.tar.gz
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.2.0/install.sh
-curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.2.0/uninstall.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.2.1/xedown-1.2.1.tar.gz
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.2.1/install.sh
+curl -LO https://github.com/Ahmad-danaf/xedown/releases/download/v1.2.1/uninstall.sh
 chmod +x install.sh uninstall.sh
-./install.sh --from xedown-1.2.0.tar.gz
+./install.sh --from xedown-1.2.1.tar.gz
 ```
 
 This downloads the three files from the
-[v1.2.0 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.2.0)
+[v1.2.1 release](https://github.com/Ahmad-danaf/xedown/releases/tag/v1.2.1)
 and installs xedown. The installer checks your system before replacing an
 existing installation and keeps your preferences during upgrades. Markdown and
 syntax highlighting are bundled; there is no pip step.
