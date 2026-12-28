@@ -196,6 +196,14 @@ ADDITIONS = {
     "dd",
     "caption",
     "abbr[title]",
+    # Mermaid diagrams rendered from fenced ```mermaid blocks (offline).
+    ".xedown-mermaid",
+    ".xedown-mermaid-render",
+    ".xedown-mermaid-render svg",
+    ".xedown-mermaid-source",
+    ".xedown-mermaid-source > summary",
+    ".xedown-mermaid-message",
+    ".xedown-mermaid-error .xedown-mermaid-render:empty",
 }
 
 # Declarations v0.1 shipped that v0.2 deliberately DROPS, with no v0.2

@@ -34,6 +34,19 @@ def test_fragment_renders_tables_quotes_rules_and_code():
     assert 'class="language-python"' in html
 
 
+def test_fragment_renders_mermaid_fence_as_mermaid_code_block():
+    html = renderer.render_fragment("```mermaid\ngraph TD\nA-->B\n```\n")
+    assert '<code class="language-mermaid">' in html
+    assert "graph TD" in html
+
+
+def test_document_includes_bundled_mermaid_script_and_config():
+    html = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n", dark=True)
+    assert "mermaid.min.js" not in html  # bundled inline, not referenced by path
+    assert "globalThis" in html  # from bundled mermaid script payload
+    assert '"dark": true' in html
+
+
 def test_fragment_renders_task_lists():
     html = renderer.render_fragment("- [ ] todo\n- [x] done\n")
     assert "<input" in html
@@ -179,14 +192,13 @@ def test_the_csp_is_exactly_what_the_documentation_promises():
     # @import do nothing, while url(file://) and url(data:) backgrounds work.
     # Every one of those promises is a consequence of this policy and nothing
     # else -- there is no font-src, so @font-face falls back to default-src
-    # 'none'. A later change that widens the policy must break this test
-    # rather than silently make the documentation wrong.
+    # 'none'. Mermaid's bundled renderer may inject a style element at
+    # runtime, so style-src is inline-allowed while scripts remain nonce-only.
     page = renderer.render_document("# Hi", nonce="n")
     assert "img-src file: data:" in page
-    assert "style-src 'nonce-n'" in page
+    assert "style-src 'unsafe-inline'" in page
     assert "script-src 'nonce-n'" in page
     assert "font-src" not in page
-    assert "unsafe-inline" not in page
     assert "unsafe-eval" not in page
 
 

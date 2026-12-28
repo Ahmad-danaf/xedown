@@ -188,6 +188,14 @@ It is recorded here only so that a future measurement does not read 143
 missing `pre lang` attributes as 143 code blocks that lost their language.
 They did not.
 
+## Mermaid diagrams
+
+Fenced code blocks with the `mermaid` info string (` ```mermaid `) are rendered as diagrams in Preview/Split using a bundled Mermaid runtime (offline, no CDN). The original Mermaid source is kept available in the preview and in exported HTML.
+
+- Rendering is static/offline (no external Mermaid resources).
+- If a diagram fails to render, xedown shows an inline error and keeps the source visible.
+- Exported/printed output includes the rendered diagram when rendering succeeds.
+
 ## Known limitations
 
 ### A repeated heading's id ends in `_1`, not `-1`

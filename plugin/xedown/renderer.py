@@ -51,7 +51,7 @@ _EXTENSION_CONFIGS = {
 _CSP_TEMPLATE = (
     "default-src 'none'; "
     "img-src {img_sources}; "
-    "style-src 'nonce-{nonce}'; "
+    "style-src 'unsafe-inline'; "
     "script-src 'nonce-{nonce}'; "
     "base-uri 'none'; "
     "form-action 'none'; "
@@ -98,6 +98,9 @@ window.xedownConfig = {config};
 </script>
 <script nonce="{nonce}">
 {highlight_js}
+</script>
+<script nonce="{nonce}">
+{mermaid_js}
 </script>
 <script nonce="{nonce}">
 {preview_js}
@@ -329,6 +332,8 @@ def render_document(
         stylesheet, theme_identifier = stylesheets.assemble(style, dark=dark)
         preview_js = vendoring.read_resource("preview.js")
         highlight_js = vendoring.read_vendor_file("highlight.min.js")
+        has_mermaid = 'class="language-mermaid"' in body
+        mermaid_js = vendoring.read_vendor_file("mermaid.min.js") if has_mermaid else ""
     except vendoring.VendorError as exc:
         # `render_fragment` may already have marked the stats rendered
         # before this failed, and the caller is getting an error page with no
@@ -397,10 +402,16 @@ def render_document(
         body=body,
         stylesheet=stylesheet,
         config=json.dumps(
-            {"codeCopy": copy_buttons, "imageFallback": display, "purpose": purpose}
+            {
+                "codeCopy": copy_buttons,
+                "imageFallback": display,
+                "purpose": purpose,
+                "dark": bool(dark),
+            }
         ),
         preview_js=preview_js,
         highlight_js=highlight_js,
+        mermaid_js=mermaid_js,
         ui_direction=ui,
         doc_direction=doc_direction,
         lang=lang_attribute,

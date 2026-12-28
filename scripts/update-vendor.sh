@@ -6,6 +6,7 @@ set -euo pipefail
 MARKDOWN_VERSION="3.7"
 HLJS_VERSION="11.11.1"
 ESBUILD_VERSION="0.24.0"
+MERMAID_VERSION="11.12.0"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENDOR="$ROOT/plugin/xedown/vendor"
@@ -13,7 +14,7 @@ RESOURCES="$ROOT/plugin/xedown/resources"
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 
-rm -rf "$VENDOR/markdown" "$VENDOR/licenses" "$VENDOR/highlight.min.js"
+rm -rf "$VENDOR/markdown" "$VENDOR/licenses" "$VENDOR/highlight.min.js" "$VENDOR/mermaid.min.js"
 mkdir -p "$VENDOR/licenses" "$RESOURCES"
 
 echo "==> Vendoring Python-Markdown $MARKDOWN_VERSION"
@@ -54,6 +55,23 @@ npx --no-install esbuild entry.mjs --bundle --minify --format=iife \
 cp node_modules/highlight.js/LICENSE "$VENDOR/licenses/highlight.js-LICENSE"
 cp node_modules/highlight.js/styles/github.min.css "$RESOURCES/highlight-light.css"
 cp node_modules/highlight.js/styles/github-dark.min.css "$RESOURCES/highlight-dark.css"
+
+echo "==> Vendoring Mermaid $MERMAID_VERSION"
+npm pack --silent "mermaid@$MERMAID_VERSION" -w "$WORK" >/dev/null 2>&1 || npm pack --silent "mermaid@$MERMAID_VERSION" >/dev/null 2>&1
+MERMAID_TGZ="$(ls "$WORK"/mermaid-*.tgz 2>/dev/null | head -n 1 || ls mermaid-*.tgz | head -n 1)"
+tar -xf "$MERMAID_TGZ" -C "$WORK" package/dist/mermaid.min.js package/LICENSE
+cp "$WORK/package/dist/mermaid.min.js" "$VENDOR/mermaid.min.js"
+cp "$WORK/package/LICENSE" "$VENDOR/licenses/mermaid-LICENSE"
+
+echo "==> Verifying the Mermaid bundle is a self-contained browser global"
+python3 - <<'PY2'
+from pathlib import Path
+data = Path(r'''$VENDOR/mermaid.min.js''').read_bytes()
+assert b'import(' not in data, 'mermaid bundle contains dynamic imports'
+assert b'globalThis["mermaid"]' in data or b'globalThis.__esbuild_esm_mermaid_nm' in data
+assert len(data) > 100000
+print('ok', len(data))
+PY2
 
 echo "==> Verifying the bundle registers exactly the pinned languages"
 EXPECTED="$(echo "$LANGUAGES" | tr ' ' '\n' | sort | tr '\n' ' ')"

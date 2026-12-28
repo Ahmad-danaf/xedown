@@ -1979,9 +1979,17 @@ class TabController:
         if page is not self._paper_page:
             return
         if kind == exporter.HTML:
-            page.read_highlighted_code(
-                lambda highlighted: self._write_html(text, destination, highlighted)
-            )
+
+            def after_highlight(highlighted):
+                if page is not self._paper_page:
+                    return
+                page.read_rendered_mermaid(
+                    lambda mermaid: self._write_html(
+                        text, destination, highlighted, mermaid
+                    )
+                )
+
+            page.read_highlighted_code(after_highlight)
             return
         temporary = (
             export.temporary_sibling(destination) if kind == exporter.PDF else None
@@ -2017,7 +2025,7 @@ class TabController:
             return
         self._finish_export(kind, destination, error)
 
-    def _write_html(self, text, destination, highlighted):
+    def _write_html(self, text, destination, highlighted, mermaid_blocks=None):
         if self._paper_page is None:
             return
         error = None
@@ -2027,6 +2035,7 @@ class TabController:
                 base_dir=self._base_dir(),
                 document_path=self._document_path(),
                 highlighted=highlighted,
+                mermaid_blocks=mermaid_blocks,
                 style=self._style,
                 text_direction=self._text_direction,
                 ui_direction=self._ui_direction,

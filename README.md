@@ -72,7 +72,7 @@ button at the right end of the mode bar turns it all off.
   and zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`) are yours to set, and
   a custom stylesheet goes on top.
 - Renders headings, lists, task lists, tables, blockquotes, GitHub alerts
-  (`> [!NOTE]` and the rest), footnotes, local images and fenced code with
+  (`> [!NOTE]` and the rest), footnotes, local images, Mermaid diagrams, and fenced code with
   syntax highlighting for 31 languages. YAML front matter folds into one line.
 - Arabic, Hebrew and mixed-language documents get the right direction
   automatically, while code stays left-to-right.

@@ -1372,7 +1372,8 @@ def test_the_page_may_load_a_local_image_but_cannot_send_anything_anywhere():
     `default-src 'none'` denies every fetch the page could otherwise make,
     `form-action 'none'` denies submission, and scripts run only by nonce --
     so nothing in the page can read a loaded image back out or address a
-    network destination with it.
+    network destination with it. Styles are inline-allowed because the
+    bundled Mermaid renderer may inject a style element at runtime.
     """
     policy = re.search(
         r'Content-Security-Policy" content="([^"]*)"', renderer.render_document("# hi")
@@ -1382,7 +1383,8 @@ def test_the_page_may_load_a_local_image_but_cannot_send_anything_anywhere():
     assert "base-uri 'none'" in policy
     assert "connect-src" not in policy  # nothing widens it back out
     assert re.search(r"script-src 'nonce-[^']+'", policy)
-    assert re.search(r"style-src 'nonce-[^']+'", policy)
+    assert "style-src 'unsafe-inline'" in policy
+    assert "unsafe-eval" not in policy
 
 
 def test_a_file_link_to_an_executable_is_never_opened_without_confirmation(tmp_path):

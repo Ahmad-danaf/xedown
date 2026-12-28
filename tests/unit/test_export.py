@@ -8,6 +8,7 @@ import zlib
 
 import pytest
 from xedown import export, sanitizer
+from xedown.export import _sanitize_mermaid_svg, splice_rendered_mermaid
 
 
 def _png(width=2, height=1):
@@ -272,6 +273,7 @@ def test_print_and_export_pages_say_what_they_are_for_and_carry_no_copy_buttons(
             "codeCopy": False,
             "imageFallback": "placeholder",
             "purpose": purpose,
+            "dark": False,
         }
 
 
@@ -598,3 +600,52 @@ def test_build_html_follows_the_image_fallback_setting(
         assert shown in body
     if absent:
         assert absent not in body
+
+
+def test_mermaid_svg_sanitizer_accepts_simple_svg_and_rejects_scripts():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><rect width="10" height="10" fill="red"/></svg>'
+    assert _sanitize_mermaid_svg(svg).startswith("<svg")
+    bad = '<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+    assert _sanitize_mermaid_svg(bad) is None
+
+
+def test_splice_rendered_mermaid_replaces_mermaid_code_block():
+    body = '<pre><code class="language-mermaid">graph TD\nA--&gt;B\n</code></pre>'
+    mermaid = [
+        {
+            "source": "graph TD\nA-->B",
+            "svg": '<svg xmlns="http://www.w3.org/2000/svg"><text>A</text></svg>',
+            "error": False,
+        }
+    ]
+    out = splice_rendered_mermaid(body, mermaid)
+    assert '<figure class="xedown-mermaid' in out
+    assert "<svg" in out
+    assert "Mermaid source" in out
+    assert "graph TD" in out
+
+
+def test_splice_rendered_mermaid_leaves_block_on_mismatch_or_bad_svg():
+    body = '<pre><code class="language-mermaid">graph TD\nA--&gt;B\n</code></pre>'
+    out = splice_rendered_mermaid(
+        body,
+        [
+            {
+                "source": "different",
+                "svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+                "error": False,
+            }
+        ],
+    )
+    assert out == body
+    out2 = splice_rendered_mermaid(
+        body,
+        [
+            {
+                "source": "graph TD\nA-->B",
+                "svg": '<svg onload="x()"></svg>',
+                "error": True,
+            }
+        ],
+    )
+    assert out2 == body

@@ -20,6 +20,8 @@
   var nextCopyToken = 0;
 
   var config = readConfig();
+  var mermaidRenderSeq = 0;
+  var mermaidPending = 0;
 
   function readConfig() {
     var merged = {
@@ -79,19 +81,29 @@
     }
   }
 
+  function blockLanguage(block) {
+    var classes = (block.className || "").split(/\s+/);
+    for (var c = 0; c < classes.length; c++) {
+      if (classes[c].indexOf("language-") === 0) {
+        return classes[c].slice("language-".length);
+      }
+    }
+    return null;
+  }
+
+  function isMermaidBlock(block) {
+    return blockLanguage(block) === "mermaid";
+  }
+
   function highlight(root) {
     if (typeof hljs === "undefined") { return; }
     var engine = hljs.default || hljs;
     var blocks = root.querySelectorAll("pre > code");
     for (var i = 0; i < blocks.length; i++) {
       var block = blocks[i];
-      var declared = null;
-      var classes = (block.className || "").split(/\s+/);
-      for (var c = 0; c < classes.length; c++) {
-        if (classes[c].indexOf("language-") === 0) {
-          declared = classes[c].slice("language-".length);
-        }
-      }
+      var declared = blockLanguage(block);
+      /* Mermaid is rendered as a diagram, not syntax-highlighted as code. */
+      if (declared === "mermaid") { continue; }
       /* No language, or one outside the bundle, renders as a plain block.
          The bundle throws on unregistered languages, so guard both ways. */
       if (!declared || !engine.getLanguage(declared)) { continue; }
@@ -127,7 +139,9 @@
   function wrapCodeBlocks(root) {
     var blocks = root.querySelectorAll("pre > code");
     for (var i = 0; i < blocks.length; i++) {
-      var pre = blocks[i].parentNode;
+      var block = blocks[i];
+      if (isMermaidBlock(block)) { continue; }
+      var pre = block.parentNode;
       if (!pre || !pre.parentNode) { continue; }
       if (pre.parentNode.className === "xedown-code-block") { continue; }
       var wrapper = document.createElement("div");
@@ -1024,7 +1038,28 @@
     var blocks = root.querySelectorAll("pre > code");
     var out = [];
     for (var i = 0; i < blocks.length; i++) {
-      out.push(blocks[i].classList.contains("hljs") ? blocks[i].innerHTML : null);
+      var block = blocks[i];
+      if (isMermaidBlock(block)) { out.push(null); continue; }
+      if (block.closest && block.closest(".xedown-mermaid")) { out.push(null); continue; }
+      out.push(block.classList.contains("hljs") ? block.innerHTML : null);
+    }
+    return JSON.stringify(out);
+  }
+
+  function renderedMermaidBlocks() {
+    var root = content() || document.body;
+    var wrappers = root.querySelectorAll(".xedown-mermaid");
+    var out = [];
+    for (var i = 0; i < wrappers.length; i++) {
+      var wrapper = wrappers[i];
+      var render = wrapper.querySelector(".xedown-mermaid-render");
+      var svg = render ? render.querySelector("svg") : null;
+      var source = wrapper.getAttribute("data-xedown-mermaid-source") || "";
+      out.push({
+        source: source,
+        svg: svg ? svg.outerHTML : null,
+        error: wrapper.classList.contains("xedown-mermaid-error")
+      });
     }
     return JSON.stringify(out);
   }
@@ -1035,10 +1070,151 @@
      matters. */
   function decorateForPaper(root) {
     highlight(root);
+    renderMermaidBlocks(root);
     if (config.purpose === "print") {
       watchImages(root);
       annotateLinksForPrint(root);
     }
+  }
+
+  var mermaidInitialized = false;
+  var mermaidNonceInstalled = false;
+
+  function pageNonce() {
+    try {
+      var scripts = document.querySelectorAll("script[nonce], style[nonce]");
+      for (var i = 0; i < scripts.length; i++) {
+        var n = scripts[i].getAttribute("nonce");
+        if (n) { return n; }
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function installMermaidNonce() {
+    if (mermaidNonceInstalled) { return; }
+    var nonce = pageNonce();
+    if (!nonce) { return; }
+    try {
+      var orig = document.createElement.bind(document);
+      document.createElement = function (name) {
+        var el = orig(name);
+        if (String(name).toLowerCase() === "style") {
+          try { el.setAttribute("nonce", nonce); } catch (e) {}
+        }
+        return el;
+      };
+      mermaidNonceInstalled = true;
+    } catch (e) {}
+  }
+
+  function ensureMermaid() {
+    if (typeof mermaid === "undefined") { return null; }
+    installMermaidNonce();
+    if (!mermaidInitialized) {
+      try {
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          theme: config.dark ? "dark" : "default"
+        });
+        mermaidInitialized = true;
+      } catch (e) {
+        return null;
+      }
+    }
+    return mermaid;
+  }
+
+  function mermaidSource(block) {
+    var text = sources.get(block);
+    if (typeof text !== "string") { text = block.textContent || ""; }
+    return text;
+  }
+
+  function renderMermaidBlocks(root) {
+    var engine = ensureMermaid();
+    var blocks = root.querySelectorAll("pre > code.language-mermaid");
+    if (!blocks.length) {
+      if (mermaidPending === 0) { post({ type: "mermaidDone" }); }
+      return;
+    }
+    if (!engine) {
+      for (var i = 0; i < blocks.length; i++) {
+        showMermaidError(blocks[i], "Mermaid renderer is not available.");
+      }
+      return;
+    }
+    var seq = ++mermaidRenderSeq;
+    for (var j = 0; j < blocks.length; j++) {
+      (function (block, index) {
+        var pre = block.parentNode;
+        if (!pre || !pre.parentNode) { return; }
+        if (pre.parentNode.classList && pre.parentNode.classList.contains("xedown-mermaid")) { return; }
+        var source = mermaidSource(block);
+        var wrapper = document.createElement("div");
+        wrapper.className = "xedown-mermaid";
+        wrapper.setAttribute("data-xedown-mermaid-source", source);
+        var render = document.createElement("div");
+        render.className = "xedown-mermaid-render";
+        wrapper.appendChild(render);
+        var details = document.createElement("details");
+        details.className = "xedown-mermaid-source";
+        var summary = document.createElement("summary");
+        summary.textContent = "Mermaid source";
+        var sourcePre = pre.cloneNode(true);
+        details.appendChild(summary);
+        details.appendChild(sourcePre);
+        wrapper.appendChild(details);
+        pre.parentNode.replaceChild(wrapper, pre);
+
+        var id = "xedown-mermaid-" + seq + "-" + index;
+        mermaidPending += 1;
+        Promise.resolve(engine.render(id, source)).then(function (result) {
+          if (seq !== mermaidRenderSeq) { return; }
+          if (!wrapper.parentNode) { return; }
+          var svg = result && typeof result.svg === "string" ? result.svg : "";
+          if (!svg) { throw new Error("Empty Mermaid output"); }
+          render.innerHTML = svg;
+          wrapper.classList.add("xedown-mermaid-ready");
+          if (result && typeof result.bindFunctions === "function") {
+            try { result.bindFunctions(render); } catch (e) {}
+          }
+        }).catch(function (err) {
+          if (seq !== mermaidRenderSeq) { return; }
+          if (!wrapper.parentNode) { return; }
+          showMermaidErrorInWrapper(wrapper, err);
+        }).finally(function () {
+          mermaidPending = Math.max(0, mermaidPending - 1);
+          if (mermaidPending === 0) { post({ type: "mermaidDone" }); }
+        });
+      })(blocks[j], j);
+    }
+  }
+
+  function showMermaidError(block, message) {
+    var pre = block.parentNode;
+    if (!pre || !pre.parentNode) { return; }
+    var wrapper = document.createElement("div");
+    wrapper.className = "xedown-mermaid xedown-mermaid-error";
+    var msg = document.createElement("div");
+    msg.className = "xedown-mermaid-message";
+    msg.textContent = "Could not render Mermaid diagram: " + String(message || "unknown error");
+    wrapper.appendChild(msg);
+    wrapper.appendChild(pre.cloneNode(true));
+    pre.parentNode.replaceChild(wrapper, pre);
+  }
+
+  function showMermaidErrorInWrapper(wrapper, err) {
+    wrapper.classList.add("xedown-mermaid-error");
+    var existing = wrapper.querySelector(".xedown-mermaid-message");
+    if (!existing) {
+      existing = document.createElement("div");
+      existing.className = "xedown-mermaid-message";
+      wrapper.insertBefore(existing, wrapper.firstChild);
+    }
+    var message = (err && err.message) ? err.message : String(err || "unknown error");
+    existing.textContent = "Could not render Mermaid diagram: " + message;
   }
 
   function decorate(root) {
@@ -1050,6 +1226,7 @@
        what the highlighter left behind. */
     captureSources(root);
     highlight(root);
+    renderMermaidBlocks(root);
     wrapCodeBlocks(root);
     applyCodeCopy(root);
     watchCodeBlocks(root);
@@ -1701,7 +1878,9 @@
     clearSearch: clearSearch,
     setImageMessage: setImageMessage,
     setWrapped: setWrapped,
-    highlightedCode: highlightedCode
+    highlightedCode: highlightedCode,
+    renderedMermaidBlocks: renderedMermaidBlocks,
+    mermaidPendingCount: function () { return mermaidPending; }
   };
 
   if (document.readyState === "loading") {
