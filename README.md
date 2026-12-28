@@ -72,19 +72,38 @@ button at the right end of the mode bar turns it all off.
   and zoom (`Ctrl`+scroll, `Ctrl+=`, `Ctrl+-`, `Ctrl+0`) are yours to set, and
   a custom stylesheet goes on top.
 - Renders headings, lists, task lists, tables, blockquotes, GitHub alerts
-  (`> [!NOTE]` and the rest), footnotes, local images, Mermaid diagrams, and fenced code with
-  syntax highlighting for 31 languages. YAML front matter folds into one line.
+  (`> [!NOTE]` and the rest), footnotes, local images, Mermaid diagrams and
+  fenced code with syntax highlighting for 31 languages. YAML front matter
+  folds into one line.
 - Arabic, Hebrew and mixed-language documents get the right direction
   automatically, while code stays left-to-right.
 - Tall images are scaled, wide tables scroll on their own, and code blocks get
   a copy button.
 - An optional word count and reading time sits on the mode bar.
 
+## Diagrams from Mermaid code
+
+![xedown in Split mode: a fenced mermaid block in the Markdown source rendered as a diagram in the preview, with the Mermaid source still available beneath it](docs/assets/mermaid-demo.gif)
+
+<p align="center"><sub>Mermaid diagrams render offline from the bundled runtime, with no CDN or network access.</sub></p>
+
+- A fenced ```` ```mermaid ```` block becomes a diagram in Preview and Split as
+  you type: flowcharts, sequence diagrams and other Mermaid diagram types.
+- Mermaid is bundled with xedown, so rendering works offline and never loads
+  external scripts or stylesheets. Diagrams follow the light or dark
+  appearance, and wide ones scroll on their own.
+- The original Mermaid source stays available under a **Mermaid source**
+  disclosure below each diagram. If a diagram fails to draw, xedown shows an
+  inline error and keeps the source visible.
+- See [Mermaid diagrams](docs/markdown-compatibility.md#mermaid-diagrams) for
+  details.
+
 ## Print, export and copy
 
-- Print the rendered document, or save it as a PDF.
+- Print the rendered document, or save it as a PDF, with Mermaid diagrams
+  included.
 - Export a single, self-contained web page that keeps your theme and follows
-  the reader's light or dark setting.
+  the reader's light or dark setting, with rendered Mermaid diagrams included.
 - Copy the selection or the whole document with its formatting, to paste into
   an email, Google Docs or LibreOffice.
 
@@ -210,6 +229,14 @@ Yes. xedown renders the preview inside the same xed tab. Web links still open
 in your default browser when you choose them, while links to Markdown files can
 open directly in xed.
 
+### Can xedown render Mermaid diagrams offline?
+
+Yes. Fenced `mermaid` blocks are drawn by a bundled Mermaid runtime, with no
+CDN or network access, in the preview, printouts, PDFs and exported HTML. The
+Mermaid source stays available below each diagram, and a diagram that fails to
+render shows an inline error rather than disappearing. See
+[Mermaid diagrams](docs/markdown-compatibility.md#mermaid-diagrams).
+
 ### How do I make xed continue a Markdown list when I press Enter?
 
 Install xedown. In a Markdown file's source view, Enter on a list item starts
@@ -262,7 +289,8 @@ document into a browser or a second editor.
 - [Compatibility](docs/compatibility.md), [known issues](docs/known-issues.md),
   and [troubleshooting](docs/troubleshooting.md)
 - [Performance](docs/performance.md) and
-  [Markdown compatibility](docs/markdown-compatibility.md)
+  [Markdown compatibility](docs/markdown-compatibility.md), including
+  [Mermaid diagrams](docs/markdown-compatibility.md#mermaid-diagrams)
 - [Complete documentation index](docs/index.md)
 
 ## Contributing
