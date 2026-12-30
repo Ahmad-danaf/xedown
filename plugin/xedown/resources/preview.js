@@ -7,7 +7,8 @@
   var DEFAULT_CONFIG = {
     codeCopy: true,
     imageFallback: "placeholder",
-    purpose: "preview"
+    purpose: "preview",
+    dark: false
   };
   var MAX_COPY_CHARS = 1048576;
   var COPY_ANSWER_MS = 1500;
@@ -27,7 +28,8 @@
     var merged = {
       codeCopy: DEFAULT_CONFIG.codeCopy,
       imageFallback: DEFAULT_CONFIG.imageFallback,
-      purpose: DEFAULT_CONFIG.purpose
+      purpose: DEFAULT_CONFIG.purpose,
+      dark: DEFAULT_CONFIG.dark
     };
     try {
       var supplied = window.xedownConfig || {};
@@ -38,6 +40,7 @@
       if (supplied.purpose === "print" || supplied.purpose === "export") {
         merged.purpose = supplied.purpose;
       }
+      if (typeof supplied.dark === "boolean") { merged.dark = supplied.dark; }
     } catch (e) {
       /* A page rendered without a config block still works. */
     }

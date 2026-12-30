@@ -914,3 +914,70 @@ def test_wrapped_blocks_are_reported_to_the_host(preview_js):
     # reader's wrapped blocks across one.
     assert 'type: "wrap"' in preview_js
     assert "setWrapped: setWrapped" in preview_js
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+@pytest.mark.parametrize(
+    "config_json, expected_theme",
+    [
+        ('{"dark": true}', "dark"),
+        ('{"dark": false}', "default"),
+        ("{}", "default"),
+        ('{"dark": "true"}', "default"),
+    ],
+)
+def test_mermaid_theme_follows_xedown_config_dark(config_json, expected_theme):
+    path = vendoring.RESOURCES_DIR / "preview.js"
+    harness = f"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync({str(path)!r}, "utf8");
+let seen = null;
+const root = {{
+  querySelectorAll() {{ return []; }},
+  querySelector() {{ return null; }},
+  addEventListener() {{}},
+  normalize() {{}}
+}};
+const sandbox = {{
+  console,
+  WeakMap,
+  window: {{
+    xedownConfig: {config_json},
+    addEventListener() {{}},
+    setTimeout() {{ return 0; }},
+    clearTimeout() {{}},
+    matchMedia() {{ return {{ matches: false }}; }},
+    scrollY: 0,
+    innerHeight: 600,
+    scrollTo() {{}}
+  }},
+  document: {{
+    readyState: "complete",
+    body: root,
+    documentElement: {{
+      scrollHeight: 600,
+      clientWidth: 800,
+      style: {{ setProperty() {{}} }}
+    }},
+    getElementById() {{ return root; }},
+    querySelectorAll() {{ return []; }},
+    addEventListener() {{}},
+    createElement() {{ return {{ setAttribute() {{}} }}; }}
+  }},
+  mermaid: {{
+    initialize(opts) {{ seen = opts; }}
+  }}
+}};
+vm.runInNewContext(code, sandbox, {{ filename: "preview.js" }});
+if (!seen) {{
+  console.error("mermaid.initialize was not called");
+  process.exit(1);
+}}
+console.log(seen.theme);
+"""
+    result = subprocess.run(
+        ["node", "-e", harness], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == expected_theme
