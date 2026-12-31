@@ -192,14 +192,36 @@ def test_the_csp_is_exactly_what_the_documentation_promises():
     # @import do nothing, while url(file://) and url(data:) backgrounds work.
     # Every one of those promises is a consequence of this policy and nothing
     # else -- there is no font-src, so @font-face falls back to default-src
-    # 'none'. Mermaid's bundled renderer may inject a style element at
-    # runtime, so style-src is inline-allowed while scripts remain nonce-only.
+    # 'none'. Non-Mermaid pages keep the strict nonce-only policy.
     page = renderer.render_document("# Hi", nonce="n")
     assert "img-src file: data:" in page
-    assert "style-src 'unsafe-inline'" in page
+    assert "style-src 'nonce-n'" in page
+    assert "style-src-attr" not in page
     assert "script-src 'nonce-n'" in page
     assert "font-src" not in page
+    assert "unsafe-inline" not in page
     assert "unsafe-eval" not in page
+
+
+def test_mermaid_page_csp_only_allows_inline_style_attributes():
+    page = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n", nonce="n")
+    policy = re.search(r'Content-Security-Policy" content="([^"]*)"', page).group(1)
+    assert "style-src 'nonce-n'" in policy
+    assert "style-src-attr 'unsafe-inline'" in policy
+    assert "style-src 'unsafe-inline'" not in policy
+    assert "script-src 'nonce-n'" in policy
+    assert "unsafe-eval" not in policy
+
+    inline = renderer.render_document(
+        '<p><code class="language-mermaid">graph TD</code></p>', nonce="n"
+    )
+    inline_policy = re.search(
+        r'Content-Security-Policy" content="([^"]*)"', inline
+    ).group(1)
+    assert "style-src 'nonce-n'" in inline_policy
+    assert "style-src-attr" not in inline_policy
+    assert "unsafe-inline" not in inline_policy
+    assert "globalThis" not in inline
 
 
 def test_document_has_no_base_element():

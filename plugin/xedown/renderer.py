@@ -2,6 +2,7 @@
 
 import html
 import json
+import re
 import secrets
 import urllib.parse
 
@@ -48,10 +49,14 @@ _EXTENSION_CONFIGS = {
     "markdown.extensions.toc": {"slugify": github_slug},
 }
 
+_MERMAID_BLOCK_RE = re.compile(
+    r'<pre\b[^>]*>\s*<code\b[^>]*class="[^"]*\blanguage-mermaid\b[^"]*"'
+)
+
 _CSP_TEMPLATE = (
     "default-src 'none'; "
     "img-src {img_sources}; "
-    "style-src 'unsafe-inline'; "
+    "{style_policy}; "
     "script-src 'nonce-{nonce}'; "
     "base-uri 'none'; "
     "form-action 'none'; "
@@ -60,7 +65,7 @@ _CSP_TEMPLATE = (
 )
 
 
-def _csp(nonce, fetch_remote):
+def _csp(nonce, fetch_remote, has_mermaid=False):
     """The policy for one page.
 
     `img-src` never contains `http:` or `https:`, whatever the settings say:
@@ -68,11 +73,22 @@ def _csp(nonce, fetch_remote):
     for a permitted render, which puts a second, independent layer under the
     render-time gating -- a blocked document could not load such a URL even
     if one reached its DOM.
+
+    `style-src` stays strictly nonce-only on pages without Mermaid. Pages
+    that include a fenced Mermaid block also allow `style-src-attr
+    'unsafe-inline'` for the inline `style` attributes Mermaid emits on SVG
+    nodes, while keeping `<style>` elements restricted to the page nonce
+    (preview.js attaches that nonce via `installMermaidNonce`).
     """
     sources = "file: data:"
     if fetch_remote:
         sources += f" {remoteimages.SCHEME}:"
-    return _CSP_TEMPLATE.format(img_sources=sources, nonce=nonce)
+    style_policy = f"style-src 'nonce-{nonce}'"
+    if has_mermaid:
+        style_policy += "; style-src-attr 'unsafe-inline'"
+    return _CSP_TEMPLATE.format(
+        img_sources=sources, style_policy=style_policy, nonce=nonce
+    )
 
 
 # The stylesheet is assembled by `stylesheets.assemble_css`: the syntax sheet
@@ -332,7 +348,7 @@ def render_document(
         stylesheet, theme_identifier = stylesheets.assemble(style, dark=dark)
         preview_js = vendoring.read_resource("preview.js")
         highlight_js = vendoring.read_vendor_file("highlight.min.js")
-        has_mermaid = 'class="language-mermaid"' in body
+        has_mermaid = bool(_MERMAID_BLOCK_RE.search(body))
         mermaid_js = vendoring.read_vendor_file("mermaid.min.js") if has_mermaid else ""
     except vendoring.VendorError as exc:
         # `render_fragment` may already have marked the stats rendered
@@ -392,7 +408,7 @@ def render_document(
         title = f"<title>{html.escape(name, quote=False)}</title>\n"
 
     return _DOCUMENT.format(
-        csp=_csp(token, fetch_remote),
+        csp=_csp(token, fetch_remote, has_mermaid=has_mermaid),
         title=title,
         nonce=token,
         appearance="dark" if dark else "light",
