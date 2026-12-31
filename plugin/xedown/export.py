@@ -20,7 +20,15 @@ import os
 import re
 import secrets
 
-from . import direction, imagelimits, sanitizer, stylesheets, themes, vendoring
+from . import (
+    direction,
+    imagelimits,
+    sanitizer,
+    stylesheets,
+    svgsanitizer,
+    themes,
+    vendoring,
+)
 
 # A file whose scripts are all refused, read by whichever browser opens it.
 # Images may be embedded (data:) or on the web (https:, which the document
@@ -310,52 +318,11 @@ def _sanitize_mermaid_svg(svg):
     """Accept a rendered Mermaid SVG for static export, or None.
 
     This is a trusted-capture path (SVG produced by our bundled Mermaid in our
-    offscreen WebView), not arbitrary user-supplied SVG from Markdown. We still
-    reject obvious active/external content so the exported file stays no-script
-    and self-contained.
+    offscreen WebView), not arbitrary user-supplied SVG from Markdown. It is
+    still parsed structurally and rebuilt from explicit element, attribute,
+    and CSS URL allowlists in `svgsanitizer`.
     """
-    if not isinstance(svg, str) or not svg.strip():
-        return None
-    s = svg.strip()
-    lower = s.lower()
-    if not lower.startswith("<svg") or not lower.endswith("</svg>"):
-        return None
-    # No active content / external refs.
-    forbidden = (
-        "<script",
-        "javascript:",
-        "<foreignobject",
-        "<iframe",
-        "<object",
-        "<embed",
-        " onload=",
-        " onerror=",
-        " onclick=",
-        " onmouseover=",
-        " onfocus=",
-    )
-    for needle in forbidden:
-        if needle in lower:
-            return None
-    # Disallow external hrefs/srcs; allow internal refs (#...).
-    # (Simple string checks; Mermaid output is generated, not adversarial user markup.)
-    for attr in ("href=", "xlink:href=", "src="):
-        idx = 0
-        while True:
-            i = lower.find(attr, idx)
-            if i < 0:
-                break
-            j = i + len(attr)
-            while j < len(lower) and lower[j] in " \t\r\n":
-                j += 1
-            if j < len(lower) and lower[j] in ('"', "'"):
-                q = lower[j]
-                j += 1
-                val = lower[j : lower.find(q, j)]
-                if val and not val.startswith("#"):
-                    return None
-            idx = i + len(attr)
-    return s
+    return svgsanitizer.sanitize_svg(svg)
 
 
 def splice_rendered_mermaid(body_html, mermaid_blocks):
@@ -377,8 +344,10 @@ def splice_rendered_mermaid(body_html, mermaid_blocks):
         source = item.get("source")
         if not isinstance(source, str):
             continue
+        if item.get("error"):
+            continue
         original_source = _mermaid_source_from_inner(match.group("inner"))
-        if source != original_source:
+        if source.removesuffix("\n") != original_source:
             continue
         svg = _sanitize_mermaid_svg(item.get("svg"))
         if not svg:

@@ -117,6 +117,7 @@ REQUIRED=(
   "xedown/remoteimages.py"
   "xedown/renderer.py"
   "xedown/sanitizer.py"
+  "xedown/svgsanitizer.py"
   "xedown/search.py"
   "xedown/searchbar.py"
   "xedown/settings.py"

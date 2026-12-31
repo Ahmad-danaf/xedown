@@ -649,3 +649,23 @@ def test_splice_rendered_mermaid_leaves_block_on_mismatch_or_bad_svg():
         ],
     )
     assert out2 == body
+
+
+def test_splice_rendered_mermaid_accepts_foreign_object_and_skips_errors():
+    body = '<pre><code class="language-mermaid">graph TD\nA--&gt;B\n</code></pre>'
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 30">'
+        '<foreignObject x="0" y="0" width="80" height="30">'
+        '<div xmlns="http://www.w3.org/1999/xhtml"><span>A</span></div>'
+        "</foreignObject></svg>"
+    )
+    out = splice_rendered_mermaid(
+        body, [{"source": "graph TD\nA-->B\n", "svg": svg, "error": False}]
+    )
+    assert "<foreignObject" in out
+    assert "<span>A</span>" in out
+
+    errored = splice_rendered_mermaid(
+        body, [{"source": "graph TD\nA-->B", "svg": svg, "error": True}]
+    )
+    assert errored == body
