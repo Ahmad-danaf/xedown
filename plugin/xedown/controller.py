@@ -118,6 +118,9 @@ class TabController:
         # errors.error_page carries no preview.js, so `window.xedown` does not
         # exist in it and the script silently does nothing.
         self._page_is_document = False
+        # True only when the loaded page includes mermaid.min.js and the
+        # Mermaid CSP (`style-src-attr`). A body swap cannot add either.
+        self._page_has_mermaid = False
         self._active = False
         self._dark = False
         self._style = None
@@ -2320,6 +2323,9 @@ class TabController:
                 error=exc, restore_scroll=self._current_preview_scroll()
             )
             return
+        if renderer.needs_mermaid_reload(fragment, self._page_has_mermaid):
+            self._reload_preview(restore_scroll=self._current_preview_scroll())
+            return
         self.preview.update_body(fragment, resolved)
         if self.state.mode is Mode.SPLIT and self._link.leads(splitview.SOURCE):
             # The body swap keeps the page's pixel offset, which drifts from
@@ -2379,6 +2385,9 @@ class TabController:
         # `render_document` never raises, so `error is None` stays true even
         # when it caught something and returned an error page itself.
         self._page_is_document = not errors.is_error_page(html)
+        self._page_has_mermaid = self._page_is_document and renderer.page_has_mermaid(
+            html
+        )
         if self._page_is_document:
             # Both guards earn their place: `text` is empty on the error
             # branch, and this also catches the page `render_document` turned

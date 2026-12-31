@@ -224,6 +224,43 @@ def test_mermaid_page_csp_only_allows_inline_style_attributes():
     assert "globalThis" not in inline
 
 
+def test_has_mermaid_block_matches_only_fenced_mermaid_blocks():
+    assert renderer.has_mermaid_block(
+        renderer.render_fragment("```mermaid\ngraph TD\nA-->B\n```\n")
+    )
+    assert not renderer.has_mermaid_block(renderer.render_fragment("# Plain\n"))
+    assert not renderer.has_mermaid_block(
+        renderer.render_fragment("```python\nx = 1\n```\n")
+    )
+    assert not renderer.has_mermaid_block(
+        '<p><code class="language-mermaid">graph TD</code></p>'
+    )
+
+
+def test_page_has_mermaid_reads_csp_header_only():
+    mermaid_page = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n")
+    plain_page = renderer.render_document("# Plain\n")
+    spoof_page = renderer.render_document(
+        "This mentions `style-src-attr 'unsafe-inline'` in prose.\n"
+    )
+    error_page = errors.error_page("Oops", "detail")
+
+    assert renderer.page_has_mermaid(mermaid_page)
+    assert not renderer.page_has_mermaid(plain_page)
+    assert not renderer.page_has_mermaid(spoof_page)
+    assert not renderer.page_has_mermaid(error_page)
+
+
+def test_needs_mermaid_reload_only_when_adding_first_mermaid_block():
+    mermaid_fragment = renderer.render_fragment("```mermaid\ngraph TD\nA-->B\n```\n")
+    plain_fragment = renderer.render_fragment("# Plain\n")
+
+    assert renderer.needs_mermaid_reload(mermaid_fragment, False)
+    assert not renderer.needs_mermaid_reload(plain_fragment, False)
+    assert not renderer.needs_mermaid_reload(mermaid_fragment, True)
+    assert not renderer.needs_mermaid_reload(plain_fragment, True)
+
+
 def test_document_has_no_base_element():
     # base-uri 'none' would block it; URIs are pre-resolved instead.
     assert "<base" not in renderer.render_document("# Hi", nonce="n")

@@ -53,6 +53,33 @@ _MERMAID_BLOCK_RE = re.compile(
     r'<pre\b[^>]*>\s*<code\b[^>]*class="[^"]*\blanguage-mermaid\b[^"]*"'
 )
 
+_CSP_META_RE = re.compile(
+    r'<meta\s+http-equiv="Content-Security-Policy"\s+content="([^"]*)"'
+)
+_MERMAID_CSP_MARKER = "style-src-attr 'unsafe-inline'"
+
+
+def has_mermaid_block(body_html):
+    """Whether sanitized body HTML contains a fenced Mermaid code block."""
+    return bool(_MERMAID_BLOCK_RE.search(body_html or ""))
+
+
+def page_has_mermaid(page_html):
+    """Whether a full rendered page carries the Mermaid runtime and CSP.
+
+    Reads the page's CSP `<meta>` header rather than scanning body text:
+    `render_document` emits `style-src-attr 'unsafe-inline'` if and only if
+    it also bundled `mermaid.min.js`.
+    """
+    match = _CSP_META_RE.search(page_html or "")
+    return bool(match and _MERMAID_CSP_MARKER in match.group(1))
+
+
+def needs_mermaid_reload(fragment_html, loaded_has_mermaid):
+    """Whether swapping `fragment_html` into the current page needs a reload."""
+    return bool(not loaded_has_mermaid and has_mermaid_block(fragment_html))
+
+
 _CSP_TEMPLATE = (
     "default-src 'none'; "
     "img-src {img_sources}; "
@@ -348,7 +375,7 @@ def render_document(
         stylesheet, theme_identifier = stylesheets.assemble(style, dark=dark)
         preview_js = vendoring.read_resource("preview.js")
         highlight_js = vendoring.read_vendor_file("highlight.min.js")
-        has_mermaid = bool(_MERMAID_BLOCK_RE.search(body))
+        has_mermaid = has_mermaid_block(body)
         mermaid_js = vendoring.read_vendor_file("mermaid.min.js") if has_mermaid else ""
     except vendoring.VendorError as exc:
         # `render_fragment` may already have marked the stats rendered
