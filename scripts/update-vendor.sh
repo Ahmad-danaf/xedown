@@ -6,7 +6,7 @@ set -euo pipefail
 MARKDOWN_VERSION="3.7"
 HLJS_VERSION="11.11.1"
 ESBUILD_VERSION="0.24.0"
-MERMAID_VERSION="11.12.0"
+MERMAID_VERSION="11.17.2"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 VENDOR="$ROOT/plugin/xedown/vendor"
@@ -57,16 +57,17 @@ cp node_modules/highlight.js/styles/github.min.css "$RESOURCES/highlight-light.c
 cp node_modules/highlight.js/styles/github-dark.min.css "$RESOURCES/highlight-dark.css"
 
 echo "==> Vendoring Mermaid $MERMAID_VERSION"
-npm pack --silent "mermaid@$MERMAID_VERSION" -w "$WORK" >/dev/null 2>&1 || npm pack --silent "mermaid@$MERMAID_VERSION" >/dev/null 2>&1
-MERMAID_TGZ="$(ls "$WORK"/mermaid-*.tgz 2>/dev/null | head -n 1 || ls mermaid-*.tgz | head -n 1)"
+npm pack --silent "mermaid@$MERMAID_VERSION" --pack-destination "$WORK" >/dev/null
+MERMAID_TGZ="$(ls "$WORK"/mermaid-*.tgz | head -n 1)"
 tar -xf "$MERMAID_TGZ" -C "$WORK" package/dist/mermaid.min.js package/LICENSE
 cp "$WORK/package/dist/mermaid.min.js" "$VENDOR/mermaid.min.js"
 cp "$WORK/package/LICENSE" "$VENDOR/licenses/mermaid-LICENSE"
 
 echo "==> Verifying the Mermaid bundle is a self-contained browser global"
-python3 - <<'PY2'
+python3 - "$VENDOR/mermaid.min.js" <<'PY2'
+import sys
 from pathlib import Path
-data = Path(r'''$VENDOR/mermaid.min.js''').read_bytes()
+data = Path(sys.argv[1]).read_bytes()
 assert b'import(' not in data, 'mermaid bundle contains dynamic imports'
 assert b'globalThis["mermaid"]' in data or b'globalThis.__esbuild_esm_mermaid_nm' in data
 assert len(data) > 100000

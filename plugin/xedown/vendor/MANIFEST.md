@@ -8,7 +8,7 @@ this directory is third-party code; nothing here is written by this project.
 | Python-Markdown | 3.7 | BSD-3-Clause | `markdown/`, `licenses/python-markdown-LICENSE.md` |
 | highlight.js | 11.11.1 | BSD-3-Clause | `highlight.min.js`, `licenses/highlight.js-LICENSE` |
 | highlight.js themes | 11.11.1 | BSD-3-Clause | `../resources/highlight-light.css`, `../resources/highlight-dark.css` |
-| Mermaid | 11.12.0 | MIT | `mermaid.min.js`, `licenses/mermaid-LICENSE` |
+| Mermaid | 11.17.2 | MIT | `mermaid.min.js`, `licenses/mermaid-LICENSE` |
 
 The two highlight.js stylesheets are the **Repository** theme's syntax layer
 and nothing else. xedown's other three themes author their own syntax palettes,
@@ -22,7 +22,7 @@ Built with esbuild 0.24.0.
 ## Mermaid
 
 The Mermaid bundle is the stock minified browser bundle from the official
-`mermaid@11.12.0` npm package (`dist/mermaid.min.js`). It is self-contained
+`mermaid@11.17.2` npm package (`dist/mermaid.min.js`). It is self-contained
 (no dynamic imports) and is loaded as a nonce'd script in the preview page so
 `mermaid` fenced code blocks can be rendered offline. The bundle is large;
 this is an intentional tradeoff for offline rendering.
