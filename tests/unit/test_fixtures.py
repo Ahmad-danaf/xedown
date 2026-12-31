@@ -113,7 +113,7 @@ def test_showcase_feature_markers_survive():
 
 def test_showcase_local_image_resolves_to_an_absolute_file_uri():
     body = renderer.render_fragment(SHOWCASE_TEXT, base_dir=str(FIXTURES_DIR))
-    expected = "file://" + str(FIXTURES_DIR / "pics" / "sample.png")
+    expected = (FIXTURES_DIR / "pics" / "sample.png").as_uri()
     assert expected in body
     assert "xedown-image-error" not in body
 
