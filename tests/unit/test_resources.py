@@ -974,10 +974,10 @@ if (!seen) {{
   console.error("mermaid.initialize was not called");
   process.exit(1);
 }}
-console.log(seen.theme);
+console.log(JSON.stringify({{ theme: seen.theme, suppress: seen.suppressErrorRendering }}));
 """
     result = subprocess.run(
         ["node", "-e", harness], capture_output=True, text=True, check=False
     )
     assert result.returncode == 0, result.stderr
-    assert result.stdout.strip() == expected_theme
+    assert result.stdout.strip() == (f'{{"theme":"{expected_theme}","suppress":true}}')

@@ -1119,6 +1119,7 @@
         mermaid.initialize({
           startOnLoad: false,
           securityLevel: "strict",
+          suppressErrorRendering: true,
           theme: config.dark ? "dark" : "default"
         });
         mermaidInitialized = true;
@@ -1188,6 +1189,8 @@
           if (!wrapper.parentNode) { return; }
           showMermaidErrorInWrapper(wrapper, err);
         }).finally(function () {
+          var orphan = document.getElementById("d" + id);
+          if (orphan && orphan.parentNode) { orphan.parentNode.removeChild(orphan); }
           mermaidPending = Math.max(0, mermaidPending - 1);
           if (mermaidPending === 0) { post({ type: "mermaidDone" }); }
         });
