@@ -981,3 +981,20 @@ console.log(JSON.stringify({{ theme: seen.theme, suppress: seen.suppressErrorRen
     )
     assert result.returncode == 0, result.stderr
     assert result.stdout.strip() == (f'{{"theme":"{expected_theme}","suppress":true}}')
+
+
+def test_a_diagram_is_exported_as_xml_and_without_links(preview_js):
+    # outerHTML writes `<br>` and `&nbsp;`, which svgsanitizer's XML parser
+    # refuses, and the diagram would silently be exported as its source.
+    assert "svg: svg ? exportableSvg(svg) : null" in preview_js
+    assert "new XMLSerializer().serializeToString(copy)" in preview_js
+    assert "svg.outerHTML" not in preview_js
+
+
+def test_a_drawing_is_never_searched(preview_js):
+    assert 'node.className === "xedown-mermaid-render"' in preview_js
+
+
+def test_a_failed_diagram_opens_its_source(preview_js):
+    body = preview_js.split("function showMermaidErrorInWrapper", 1)[1]
+    assert "folded.open = true" in body.split("\n  function ", 1)[0]

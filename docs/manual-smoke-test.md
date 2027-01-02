@@ -295,6 +295,8 @@ explained inline below.
 | 191 | Inside a fenced code block, type `- x` and press Enter | A plain new line; no `- ` is added |
 | 192 | Click **Smart typing** on the mode bar so it is off, then press Enter on a list item; switch to Preview, then back; open Preferences | A plain new line; the button is hidden in Preview and shown, still off, in Markdown and Split; the Preferences switch is off too. Turn it back on |
 | 193 | Enable xed's Word Completion plugin (*Preferences → Plugins*), type the start of a word that appears earlier in a list item so its popup opens, and press Tab, then Enter | The popup's suggestion is accepted each time; the item is not nested and no new list item starts |
+| 194 | In Split, type a `mermaid` block into a document that has none; then scroll to a paragraph below it and keep typing there | The diagram appears without reopening the file; typing elsewhere neither redraws it nor moves the preview |
+| 195 | Open a document with a flowchart (one label containing `<br/>`), a sequence diagram and a broken diagram; switch xed between light and dark; print to PDF; export as a web page | Diagrams follow the theme; the broken one shows a message and its source; both outputs contain the two good diagrams |
 
 Rows 138 and 139 are the only two rows that touch `install.sh` and
 `uninstall.sh` directly. `scripts/run-install-tests.sh` covers both scripts'

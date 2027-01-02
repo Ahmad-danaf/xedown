@@ -183,3 +183,24 @@ def test_dos_guards_reject_oversized_deep_and_huge_svgs(monkeypatch):
     monkeypatch.setattr(svgsanitizer, "MAX_ELEMENTS", 4)
     many = '<svg xmlns="http://www.w3.org/2000/svg">' + "<rect/>" * 5 + "</svg>"
     assert svgsanitizer.sanitize_svg(many) is None
+
+
+def test_accepts_a_label_the_way_xmlserializer_writes_it():
+    # What preview.js's exportableSvg() hands over for `A[one<br/>two]`.
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg"><foreignObject width="9" height="9">'
+        '<div xmlns="http://www.w3.org/1999/xhtml"><p>one<br />two\u00a0x</p></div>'
+        "</foreignObject></svg>"
+    )
+    out = svgsanitizer.sanitize_svg(svg)
+    assert out is not None
+    assert "one<br />two\u00a0x" in out
+
+
+def test_accepts_the_tooltip_mermaid_puts_on_a_clickable_node():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg"><g title="a &lt; b"><rect/></g></svg>'
+    )
+    out = svgsanitizer.sanitize_svg(svg)
+    assert out is not None
+    assert 'title="a &lt; b"' in out

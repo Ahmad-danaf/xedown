@@ -185,6 +185,7 @@ _SVG_ALLOWED_ATTRS = frozenset(
         "tableValues",
         "text-anchor",
         "text-decoration",
+        "title",
         "transform",
         "transform-origin",
         "type",

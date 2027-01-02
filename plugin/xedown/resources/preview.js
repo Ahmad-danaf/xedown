@@ -23,6 +23,10 @@
   var config = readConfig();
   var mermaidRenderSeq = 0;
   var mermaidPending = 0;
+  /* Finished drawings by source, from the last pass only. */
+  var mermaidDrawn = new Map();
+  /* The last place the page was put while diagrams were still drawing. */
+  var heldPlace = null;
 
   function readConfig() {
     var merged = {
@@ -859,6 +863,11 @@
                String(node.className).indexOf(HINT_CLASS) !== -1)) {
             return NodeFilter.FILTER_REJECT;
           }
+          /* A drawing carries its own stylesheet, and its labels cannot hold
+             a <mark>. Its source, just below it, is what gets searched. */
+          if (node.nodeType === 1 && node.className === "xedown-mermaid-render") {
+            return NodeFilter.FILTER_REJECT;
+          }
           return NodeFilter.FILTER_ACCEPT;
         }
       },
@@ -988,6 +997,8 @@
       toggleClass(marks[i], CURRENT_CLASS, mine);
       if (mine && first === null) { first = marks[i]; }
     }
+    var folded = first ? first.closest("details.xedown-mermaid-source") : null;
+    if (folded) { folded.open = true; }
     /* Never smooth: this runs on every keystroke while the reader types. */
     if (first) { first.scrollIntoView({ block: "center", behavior: "auto" }); }
   }
@@ -1049,6 +1060,25 @@
     return JSON.stringify(out);
   }
 
+  /* A drawing as the exporter's XML parser needs it: outerHTML would write
+     `<br>` and `&nbsp;`, which are not XML. A link keeps its content and
+     loses its address, so an exported diagram never links anywhere. */
+  function exportableSvg(svg) {
+    var copy = svg.cloneNode(true);
+    var links = copy.querySelectorAll("a");
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      var inSvg = link.namespaceURI === svg.namespaceURI;
+      var plain = document.createElementNS(link.namespaceURI, inSvg ? "g" : "span");
+      ["id", "class", "style", "transform"].forEach(function (name) {
+        if (link.hasAttribute(name)) { plain.setAttribute(name, link.getAttribute(name)); }
+      });
+      while (link.firstChild) { plain.appendChild(link.firstChild); }
+      link.parentNode.replaceChild(plain, link);
+    }
+    return new XMLSerializer().serializeToString(copy);
+  }
+
   function renderedMermaidBlocks() {
     var root = content() || document.body;
     var wrappers = root.querySelectorAll(".xedown-mermaid");
@@ -1060,7 +1090,7 @@
       var source = wrapper.getAttribute("data-xedown-mermaid-source") || "";
       out.push({
         source: source,
-        svg: svg ? svg.outerHTML : null,
+        svg: svg ? exportableSvg(svg) : null,
         error: wrapper.classList.contains("xedown-mermaid-error")
       });
     }
@@ -1150,6 +1180,13 @@
       return;
     }
     var seq = ++mermaidRenderSeq;
+    var previous = mermaidDrawn;
+    var drawn = new Map();
+    mermaidDrawn = drawn;
+    function keep(source, svg) {
+      if (!drawn.has(source)) { drawn.set(source, []); }
+      drawn.get(source).push(svg);
+    }
     for (var j = 0; j < blocks.length; j++) {
       (function (block, index) {
         var pre = block.parentNode;
@@ -1167,10 +1204,27 @@
         var summary = document.createElement("summary");
         summary.textContent = "Mermaid source";
         var sourcePre = pre.cloneNode(true);
+        /* The line belongs to the whole figure: inside a closed <details>
+           it would place the block below its own drawing. */
+        if (pre.hasAttribute("data-source-line")) {
+          wrapper.setAttribute("data-source-line", pre.getAttribute("data-source-line"));
+          sourcePre.removeAttribute("data-source-line");
+        }
         details.appendChild(summary);
         details.appendChild(sourcePre);
         wrapper.appendChild(details);
         pre.parentNode.replaceChild(wrapper, pre);
+
+        /* An unchanged diagram goes straight back in, so an edit elsewhere
+           neither redraws it nor moves the page under the reader. */
+        var ready = previous.get(source);
+        if (ready && ready.length) {
+          var same = ready.shift();
+          render.innerHTML = same;
+          wrapper.classList.add("xedown-mermaid-ready");
+          keep(source, same);
+          return;
+        }
 
         var id = "xedown-mermaid-" + seq + "-" + index;
         mermaidPending += 1;
@@ -1181,6 +1235,7 @@
           if (!svg) { throw new Error("Empty Mermaid output"); }
           render.innerHTML = svg;
           wrapper.classList.add("xedown-mermaid-ready");
+          keep(source, svg);
           if (result && typeof result.bindFunctions === "function") {
             try { result.bindFunctions(render); } catch (e) {}
           }
@@ -1192,6 +1247,7 @@
           var orphan = document.getElementById("d" + id);
           if (orphan && orphan.parentNode) { orphan.parentNode.removeChild(orphan); }
           mermaidPending = Math.max(0, mermaidPending - 1);
+          if (mermaidPending === 0) { restoreHeldPlace(); }
           if (mermaidPending === 0) { post({ type: "mermaidDone" }); }
         });
       })(blocks[j], j);
@@ -1213,6 +1269,9 @@
 
   function showMermaidErrorInWrapper(wrapper, err) {
     wrapper.classList.add("xedown-mermaid-error");
+    /* With no drawing, the source is the content. */
+    var folded = wrapper.querySelector("details.xedown-mermaid-source");
+    if (folded) { folded.open = true; }
     var existing = wrapper.querySelector(".xedown-mermaid-message");
     if (!existing) {
       existing = document.createElement("div");
@@ -1252,10 +1311,23 @@
     return limit > 0 ? (window.scrollY / limit) : 0;
   }
 
+  /* A drawing arrives after the page was placed and changes its height, so
+     the same placement is made once more -- unless the reader has scrolled. */
+  function holdPlace(again) {
+    heldPlace = mermaidPending > 0 ? { again: again, y: window.scrollY } : null;
+  }
+
+  function restoreHeldPlace() {
+    var held = heldPlace;
+    heldPlace = null;
+    if (held && Math.abs(window.scrollY - held.y) < 2) { held.again(); }
+  }
+
   function setScroll(fraction) {
     var value = Number(fraction);
     if (!isFinite(value) || value <= 0) { window.scrollTo(0, 0); }
     else { window.scrollTo(0, Math.round(maxScroll() * Math.min(value, 1))); }
+    holdPlace(function () { setScroll(fraction); });
     reportScroll();
   }
 
@@ -1375,6 +1447,7 @@
       y = top + fraction * span;
     }
     window.scrollTo(0, Math.round(Math.min(Math.max(y, 0), maxScroll())));
+    holdPlace(function () { scrollToLine(line, lineCount, fallback); });
     reportScroll();
   }
 

@@ -195,6 +195,8 @@ Fenced code blocks with the `mermaid` info string (` ```mermaid `) are rendered 
 - Rendering is static/offline (no external Mermaid resources).
 - If a diagram fails to render, xedown shows an inline error and keeps the source visible.
 - Exported/printed output includes the rendered diagram when rendering succeeds.
+- Links inside a diagram become plain text in an exported web page.
+- Find searches a diagram's source, not the labels in the drawing.
 
 ## Known limitations
 
