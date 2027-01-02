@@ -7,7 +7,7 @@ guarded and the activatable classes are defined only when the host is present.
 
 import sys
 
-__version__ = "1.2.1"
+__version__ = "1.3.0"
 
 try:
     import gi

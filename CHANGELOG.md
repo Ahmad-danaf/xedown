@@ -6,6 +6,8 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+## [1.3.0] - 2027-01-02
+
 ### Added
 
 - Mermaid diagrams: a fenced ```` ```mermaid ```` block is drawn as a diagram
