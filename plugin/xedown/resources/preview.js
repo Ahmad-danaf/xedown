@@ -7,7 +7,8 @@
   var DEFAULT_CONFIG = {
     codeCopy: true,
     imageFallback: "placeholder",
-    purpose: "preview"
+    purpose: "preview",
+    dark: false
   };
   var MAX_COPY_CHARS = 1048576;
   var COPY_ANSWER_MS = 1500;
@@ -20,12 +21,19 @@
   var nextCopyToken = 0;
 
   var config = readConfig();
+  var mermaidRenderSeq = 0;
+  var mermaidPending = 0;
+  /* Finished drawings by source, from the last pass only. */
+  var mermaidDrawn = new Map();
+  /* The last place the page was put while diagrams were still drawing. */
+  var heldPlace = null;
 
   function readConfig() {
     var merged = {
       codeCopy: DEFAULT_CONFIG.codeCopy,
       imageFallback: DEFAULT_CONFIG.imageFallback,
-      purpose: DEFAULT_CONFIG.purpose
+      purpose: DEFAULT_CONFIG.purpose,
+      dark: DEFAULT_CONFIG.dark
     };
     try {
       var supplied = window.xedownConfig || {};
@@ -36,6 +44,7 @@
       if (supplied.purpose === "print" || supplied.purpose === "export") {
         merged.purpose = supplied.purpose;
       }
+      if (typeof supplied.dark === "boolean") { merged.dark = supplied.dark; }
     } catch (e) {
       /* A page rendered without a config block still works. */
     }
@@ -79,19 +88,29 @@
     }
   }
 
+  function blockLanguage(block) {
+    var classes = (block.className || "").split(/\s+/);
+    for (var c = 0; c < classes.length; c++) {
+      if (classes[c].indexOf("language-") === 0) {
+        return classes[c].slice("language-".length);
+      }
+    }
+    return null;
+  }
+
+  function isMermaidBlock(block) {
+    return blockLanguage(block) === "mermaid";
+  }
+
   function highlight(root) {
     if (typeof hljs === "undefined") { return; }
     var engine = hljs.default || hljs;
     var blocks = root.querySelectorAll("pre > code");
     for (var i = 0; i < blocks.length; i++) {
       var block = blocks[i];
-      var declared = null;
-      var classes = (block.className || "").split(/\s+/);
-      for (var c = 0; c < classes.length; c++) {
-        if (classes[c].indexOf("language-") === 0) {
-          declared = classes[c].slice("language-".length);
-        }
-      }
+      var declared = blockLanguage(block);
+      /* Mermaid is rendered as a diagram, not syntax-highlighted as code. */
+      if (declared === "mermaid") { continue; }
       /* No language, or one outside the bundle, renders as a plain block.
          The bundle throws on unregistered languages, so guard both ways. */
       if (!declared || !engine.getLanguage(declared)) { continue; }
@@ -127,7 +146,9 @@
   function wrapCodeBlocks(root) {
     var blocks = root.querySelectorAll("pre > code");
     for (var i = 0; i < blocks.length; i++) {
-      var pre = blocks[i].parentNode;
+      var block = blocks[i];
+      if (isMermaidBlock(block)) { continue; }
+      var pre = block.parentNode;
       if (!pre || !pre.parentNode) { continue; }
       if (pre.parentNode.className === "xedown-code-block") { continue; }
       var wrapper = document.createElement("div");
@@ -842,6 +863,11 @@
                String(node.className).indexOf(HINT_CLASS) !== -1)) {
             return NodeFilter.FILTER_REJECT;
           }
+          /* A drawing carries its own stylesheet, and its labels cannot hold
+             a <mark>. Its source, just below it, is what gets searched. */
+          if (node.nodeType === 1 && node.className === "xedown-mermaid-render") {
+            return NodeFilter.FILTER_REJECT;
+          }
           return NodeFilter.FILTER_ACCEPT;
         }
       },
@@ -971,6 +997,8 @@
       toggleClass(marks[i], CURRENT_CLASS, mine);
       if (mine && first === null) { first = marks[i]; }
     }
+    var folded = first ? first.closest("details.xedown-mermaid-source") : null;
+    if (folded) { folded.open = true; }
     /* Never smooth: this runs on every keystroke while the reader types. */
     if (first) { first.scrollIntoView({ block: "center", behavior: "auto" }); }
   }
@@ -1024,7 +1052,47 @@
     var blocks = root.querySelectorAll("pre > code");
     var out = [];
     for (var i = 0; i < blocks.length; i++) {
-      out.push(blocks[i].classList.contains("hljs") ? blocks[i].innerHTML : null);
+      var block = blocks[i];
+      if (isMermaidBlock(block)) { out.push(null); continue; }
+      if (block.closest && block.closest(".xedown-mermaid")) { out.push(null); continue; }
+      out.push(block.classList.contains("hljs") ? block.innerHTML : null);
+    }
+    return JSON.stringify(out);
+  }
+
+  /* A drawing as the exporter's XML parser needs it: outerHTML would write
+     `<br>` and `&nbsp;`, which are not XML. A link keeps its content and
+     loses its address, so an exported diagram never links anywhere. */
+  function exportableSvg(svg) {
+    var copy = svg.cloneNode(true);
+    var links = copy.querySelectorAll("a");
+    for (var i = 0; i < links.length; i++) {
+      var link = links[i];
+      var inSvg = link.namespaceURI === svg.namespaceURI;
+      var plain = document.createElementNS(link.namespaceURI, inSvg ? "g" : "span");
+      ["id", "class", "style", "transform"].forEach(function (name) {
+        if (link.hasAttribute(name)) { plain.setAttribute(name, link.getAttribute(name)); }
+      });
+      while (link.firstChild) { plain.appendChild(link.firstChild); }
+      link.parentNode.replaceChild(plain, link);
+    }
+    return new XMLSerializer().serializeToString(copy);
+  }
+
+  function renderedMermaidBlocks() {
+    var root = content() || document.body;
+    var wrappers = root.querySelectorAll(".xedown-mermaid");
+    var out = [];
+    for (var i = 0; i < wrappers.length; i++) {
+      var wrapper = wrappers[i];
+      var render = wrapper.querySelector(".xedown-mermaid-render");
+      var svg = render ? render.querySelector("svg") : null;
+      var source = wrapper.getAttribute("data-xedown-mermaid-source") || "";
+      out.push({
+        source: source,
+        svg: svg ? exportableSvg(svg) : null,
+        error: wrapper.classList.contains("xedown-mermaid-error")
+      });
     }
     return JSON.stringify(out);
   }
@@ -1035,10 +1103,183 @@
      matters. */
   function decorateForPaper(root) {
     highlight(root);
+    renderMermaidBlocks(root);
     if (config.purpose === "print") {
       watchImages(root);
       annotateLinksForPrint(root);
     }
+  }
+
+  var mermaidInitialized = false;
+  var mermaidNonceInstalled = false;
+
+  function pageNonce() {
+    try {
+      var scripts = document.querySelectorAll("script[nonce], style[nonce]");
+      for (var i = 0; i < scripts.length; i++) {
+        var n = scripts[i].getAttribute("nonce");
+        if (n) { return n; }
+      }
+    } catch (e) {}
+    return "";
+  }
+
+  function installMermaidNonce() {
+    if (mermaidNonceInstalled) { return; }
+    var nonce = pageNonce();
+    if (!nonce) { return; }
+    try {
+      var orig = document.createElement.bind(document);
+      document.createElement = function (name) {
+        var el = orig(name);
+        if (String(name).toLowerCase() === "style") {
+          try { el.setAttribute("nonce", nonce); } catch (e) {}
+        }
+        return el;
+      };
+      mermaidNonceInstalled = true;
+    } catch (e) {}
+  }
+
+  function ensureMermaid() {
+    if (typeof mermaid === "undefined") { return null; }
+    installMermaidNonce();
+    if (!mermaidInitialized) {
+      try {
+        mermaid.initialize({
+          startOnLoad: false,
+          securityLevel: "strict",
+          suppressErrorRendering: true,
+          theme: config.dark ? "dark" : "default"
+        });
+        mermaidInitialized = true;
+      } catch (e) {
+        return null;
+      }
+    }
+    return mermaid;
+  }
+
+  function mermaidSource(block) {
+    var text = sources.get(block);
+    if (typeof text !== "string") { text = block.textContent || ""; }
+    return text;
+  }
+
+  function renderMermaidBlocks(root) {
+    var engine = ensureMermaid();
+    var blocks = root.querySelectorAll("pre > code.language-mermaid");
+    if (!blocks.length) {
+      if (mermaidPending === 0) { post({ type: "mermaidDone" }); }
+      return;
+    }
+    if (!engine) {
+      for (var i = 0; i < blocks.length; i++) {
+        showMermaidError(blocks[i], "Mermaid renderer is not available.");
+      }
+      return;
+    }
+    var seq = ++mermaidRenderSeq;
+    var previous = mermaidDrawn;
+    var drawn = new Map();
+    mermaidDrawn = drawn;
+    function keep(source, svg) {
+      if (!drawn.has(source)) { drawn.set(source, []); }
+      drawn.get(source).push(svg);
+    }
+    for (var j = 0; j < blocks.length; j++) {
+      (function (block, index) {
+        var pre = block.parentNode;
+        if (!pre || !pre.parentNode) { return; }
+        if (pre.parentNode.classList && pre.parentNode.classList.contains("xedown-mermaid")) { return; }
+        var source = mermaidSource(block);
+        var wrapper = document.createElement("div");
+        wrapper.className = "xedown-mermaid";
+        wrapper.setAttribute("data-xedown-mermaid-source", source);
+        var render = document.createElement("div");
+        render.className = "xedown-mermaid-render";
+        wrapper.appendChild(render);
+        var details = document.createElement("details");
+        details.className = "xedown-mermaid-source";
+        var summary = document.createElement("summary");
+        summary.textContent = "Mermaid source";
+        var sourcePre = pre.cloneNode(true);
+        /* The line belongs to the whole figure: inside a closed <details>
+           it would place the block below its own drawing. */
+        if (pre.hasAttribute("data-source-line")) {
+          wrapper.setAttribute("data-source-line", pre.getAttribute("data-source-line"));
+          sourcePre.removeAttribute("data-source-line");
+        }
+        details.appendChild(summary);
+        details.appendChild(sourcePre);
+        wrapper.appendChild(details);
+        pre.parentNode.replaceChild(wrapper, pre);
+
+        /* An unchanged diagram goes straight back in, so an edit elsewhere
+           neither redraws it nor moves the page under the reader. */
+        var ready = previous.get(source);
+        if (ready && ready.length) {
+          var same = ready.shift();
+          render.innerHTML = same;
+          wrapper.classList.add("xedown-mermaid-ready");
+          keep(source, same);
+          return;
+        }
+
+        var id = "xedown-mermaid-" + seq + "-" + index;
+        mermaidPending += 1;
+        Promise.resolve(engine.render(id, source)).then(function (result) {
+          if (seq !== mermaidRenderSeq) { return; }
+          if (!wrapper.parentNode) { return; }
+          var svg = result && typeof result.svg === "string" ? result.svg : "";
+          if (!svg) { throw new Error("Empty Mermaid output"); }
+          render.innerHTML = svg;
+          wrapper.classList.add("xedown-mermaid-ready");
+          keep(source, svg);
+          if (result && typeof result.bindFunctions === "function") {
+            try { result.bindFunctions(render); } catch (e) {}
+          }
+        }).catch(function (err) {
+          if (seq !== mermaidRenderSeq) { return; }
+          if (!wrapper.parentNode) { return; }
+          showMermaidErrorInWrapper(wrapper, err);
+        }).finally(function () {
+          var orphan = document.getElementById("d" + id);
+          if (orphan && orphan.parentNode) { orphan.parentNode.removeChild(orphan); }
+          mermaidPending = Math.max(0, mermaidPending - 1);
+          if (mermaidPending === 0) { restoreHeldPlace(); }
+          if (mermaidPending === 0) { post({ type: "mermaidDone" }); }
+        });
+      })(blocks[j], j);
+    }
+  }
+
+  function showMermaidError(block, message) {
+    var pre = block.parentNode;
+    if (!pre || !pre.parentNode) { return; }
+    var wrapper = document.createElement("div");
+    wrapper.className = "xedown-mermaid xedown-mermaid-error";
+    var msg = document.createElement("div");
+    msg.className = "xedown-mermaid-message";
+    msg.textContent = "Could not render Mermaid diagram: " + String(message || "unknown error");
+    wrapper.appendChild(msg);
+    wrapper.appendChild(pre.cloneNode(true));
+    pre.parentNode.replaceChild(wrapper, pre);
+  }
+
+  function showMermaidErrorInWrapper(wrapper, err) {
+    wrapper.classList.add("xedown-mermaid-error");
+    /* With no drawing, the source is the content. */
+    var folded = wrapper.querySelector("details.xedown-mermaid-source");
+    if (folded) { folded.open = true; }
+    var existing = wrapper.querySelector(".xedown-mermaid-message");
+    if (!existing) {
+      existing = document.createElement("div");
+      existing.className = "xedown-mermaid-message";
+      wrapper.insertBefore(existing, wrapper.firstChild);
+    }
+    var message = (err && err.message) ? err.message : String(err || "unknown error");
+    existing.textContent = "Could not render Mermaid diagram: " + message;
   }
 
   function decorate(root) {
@@ -1050,6 +1291,7 @@
        what the highlighter left behind. */
     captureSources(root);
     highlight(root);
+    renderMermaidBlocks(root);
     wrapCodeBlocks(root);
     applyCodeCopy(root);
     watchCodeBlocks(root);
@@ -1069,10 +1311,23 @@
     return limit > 0 ? (window.scrollY / limit) : 0;
   }
 
+  /* A drawing arrives after the page was placed and changes its height, so
+     the same placement is made once more -- unless the reader has scrolled. */
+  function holdPlace(again) {
+    heldPlace = mermaidPending > 0 ? { again: again, y: window.scrollY } : null;
+  }
+
+  function restoreHeldPlace() {
+    var held = heldPlace;
+    heldPlace = null;
+    if (held && Math.abs(window.scrollY - held.y) < 2) { held.again(); }
+  }
+
   function setScroll(fraction) {
     var value = Number(fraction);
     if (!isFinite(value) || value <= 0) { window.scrollTo(0, 0); }
     else { window.scrollTo(0, Math.round(maxScroll() * Math.min(value, 1))); }
+    holdPlace(function () { setScroll(fraction); });
     reportScroll();
   }
 
@@ -1192,6 +1447,7 @@
       y = top + fraction * span;
     }
     window.scrollTo(0, Math.round(Math.min(Math.max(y, 0), maxScroll())));
+    holdPlace(function () { scrollToLine(line, lineCount, fallback); });
     reportScroll();
   }
 
@@ -1701,7 +1957,9 @@
     clearSearch: clearSearch,
     setImageMessage: setImageMessage,
     setWrapped: setWrapped,
-    highlightedCode: highlightedCode
+    highlightedCode: highlightedCode,
+    renderedMermaidBlocks: renderedMermaidBlocks,
+    mermaidPendingCount: function () { return mermaidPending; }
   };
 
   if (document.readyState === "loading") {

@@ -826,3 +826,42 @@ img.xedown-zoomable:focus-visible {
     animation: none;
   }
 }
+
+/* Mermaid diagrams (rendered from fenced ```mermaid blocks). */
+.xedown-mermaid {
+  margin: 1em 0;
+  overflow-x: auto;
+}
+
+.xedown-mermaid-render {
+  text-align: center;
+}
+
+.xedown-mermaid-render svg {
+  max-width: 100%;
+  height: auto;
+}
+
+.xedown-mermaid-source {
+  margin-top: 0.5em;
+}
+
+.xedown-mermaid-source > summary {
+  cursor: pointer;
+  color: var(--xedown-muted);
+  font-size: 0.9em;
+}
+
+.xedown-mermaid-message {
+  margin-block: 0 0.5em;
+  margin-inline: 0;
+  padding-block: 0.5em;
+  padding-inline: 0.75em;
+  border: 1px solid var(--xedown-border);
+  color: var(--xedown-muted);
+  font-size: 0.9em;
+}
+
+.xedown-mermaid-error .xedown-mermaid-render:empty {
+  display: none;
+}

@@ -6,6 +6,14 @@ All notable user-facing changes are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Mermaid diagrams: a fenced ```` ```mermaid ```` block is drawn as a diagram
+  in Preview and Split, in print and PDF, and in an exported web page. The
+  bundled Mermaid runtime works offline. The diagram's source stays available
+  below it, and a diagram that cannot be drawn shows why. Links inside a
+  diagram become plain text in an exported web page.
+
 ## [1.2.1] - 2026-12-26
 
 ### Fixed

@@ -34,6 +34,19 @@ def test_fragment_renders_tables_quotes_rules_and_code():
     assert 'class="language-python"' in html
 
 
+def test_fragment_renders_mermaid_fence_as_mermaid_code_block():
+    html = renderer.render_fragment("```mermaid\ngraph TD\nA-->B\n```\n")
+    assert '<code class="language-mermaid">' in html
+    assert "graph TD" in html
+
+
+def test_document_includes_bundled_mermaid_script_and_config():
+    html = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n", dark=True)
+    assert "mermaid.min.js" not in html  # bundled inline, not referenced by path
+    assert "globalThis" in html  # from bundled mermaid script payload
+    assert '"dark": true' in html
+
+
 def test_fragment_renders_task_lists():
     html = renderer.render_fragment("- [ ] todo\n- [x] done\n")
     assert "<input" in html
@@ -179,15 +192,187 @@ def test_the_csp_is_exactly_what_the_documentation_promises():
     # @import do nothing, while url(file://) and url(data:) backgrounds work.
     # Every one of those promises is a consequence of this policy and nothing
     # else -- there is no font-src, so @font-face falls back to default-src
-    # 'none'. A later change that widens the policy must break this test
-    # rather than silently make the documentation wrong.
+    # 'none'. Non-Mermaid pages keep the strict nonce-only policy.
     page = renderer.render_document("# Hi", nonce="n")
     assert "img-src file: data:" in page
     assert "style-src 'nonce-n'" in page
+    assert "style-src-attr" not in page
     assert "script-src 'nonce-n'" in page
     assert "font-src" not in page
     assert "unsafe-inline" not in page
     assert "unsafe-eval" not in page
+
+
+def test_mermaid_page_csp_only_allows_inline_style_attributes():
+    page = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n", nonce="n")
+    policy = re.search(r'Content-Security-Policy" content="([^"]*)"', page).group(1)
+    assert "style-src 'nonce-n'" in policy
+    assert "style-src-attr 'unsafe-inline'" in policy
+    assert "style-src 'unsafe-inline'" not in policy
+    assert "script-src 'nonce-n'" in policy
+    assert "unsafe-eval" not in policy
+
+    inline = renderer.render_document(
+        '<p><code class="language-mermaid">graph TD</code></p>', nonce="n"
+    )
+    inline_policy = re.search(
+        r'Content-Security-Policy" content="([^"]*)"', inline
+    ).group(1)
+    assert "style-src 'nonce-n'" in inline_policy
+    assert "style-src-attr" not in inline_policy
+    assert "unsafe-inline" not in inline_policy
+    assert "globalThis" not in inline
+
+
+def test_has_mermaid_block_matches_only_fenced_mermaid_blocks():
+    assert renderer.has_mermaid_block(
+        renderer.render_fragment("```mermaid\ngraph TD\nA-->B\n```\n")
+    )
+    assert not renderer.has_mermaid_block(renderer.render_fragment("# Plain\n"))
+    assert not renderer.has_mermaid_block(
+        renderer.render_fragment("```python\nx = 1\n```\n")
+    )
+    assert not renderer.has_mermaid_block(
+        '<p><code class="language-mermaid">graph TD</code></p>'
+    )
+
+
+def test_page_has_mermaid_reads_csp_header_only():
+    mermaid_page = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n")
+    plain_page = renderer.render_document("# Plain\n")
+    spoof_page = renderer.render_document(
+        "This mentions `style-src-attr 'unsafe-inline'` in prose.\n"
+    )
+    error_page = errors.error_page("Oops", "detail")
+
+    assert renderer.page_has_mermaid(mermaid_page)
+    assert not renderer.page_has_mermaid(plain_page)
+    assert not renderer.page_has_mermaid(spoof_page)
+    assert not renderer.page_has_mermaid(error_page)
+
+
+def test_needs_mermaid_reload_only_when_adding_first_mermaid_block():
+    mermaid_fragment = renderer.render_fragment("```mermaid\ngraph TD\nA-->B\n```\n")
+    plain_fragment = renderer.render_fragment("# Plain\n")
+
+    assert renderer.needs_mermaid_reload(mermaid_fragment, False)
+    assert not renderer.needs_mermaid_reload(plain_fragment, False)
+    assert not renderer.needs_mermaid_reload(mermaid_fragment, True)
+    assert not renderer.needs_mermaid_reload(plain_fragment, True)
+
+
+def test_tab_controller_reloads_on_first_mermaid_block():
+    # Execute the real TabController._refresh_body_now and _reload_preview
+    # methods without importing GTK/Xed (matching test_release_manifest.py).
+    import ast
+    import pathlib
+    import types
+
+    controller_path = (
+        pathlib.Path(__file__).resolve().parents[2]
+        / "plugin"
+        / "xedown"
+        / "controller.py"
+    )
+    tree = ast.parse(controller_path.read_text(encoding="utf-8"))
+    cls = next(
+        n
+        for n in tree.body
+        if isinstance(n, ast.ClassDef) and n.name == "TabController"
+    )
+    methods = [
+        n
+        for n in cls.body
+        if isinstance(n, ast.FunctionDef)
+        and n.name in ("_refresh_body_now", "_reload_preview")
+    ]
+    namespace = {
+        "renderer": renderer,
+        "direction": __import__("xedown.direction", fromlist=["AUTO"]),
+        "images": images,
+        "errors": errors,
+        "Mode": types.SimpleNamespace(SPLIT="split"),
+        "splitview": types.SimpleNamespace(SOURCE="source"),
+    }
+    exec(  # noqa: S102 - trusted local controller methods under test
+        compile(ast.Module(body=methods, type_ignores=[]), "controller.py", "exec"),
+        namespace,
+    )
+
+    class FakePreview:
+        def __init__(self):
+            self.loads = []
+            self.updates = []
+
+        def load_document(
+            self, html, base_uri=None, restore_scroll=0.0, restore_line=None
+        ):
+            self.loads.append((html, restore_scroll))
+
+        def update_body(self, fragment, resolved):
+            self.updates.append(fragment)
+
+    ctrl = types.SimpleNamespace()
+    ctrl._refresh_body_now = types.MethodType(namespace["_refresh_body_now"], ctrl)
+    ctrl._reload_preview = types.MethodType(namespace["_reload_preview"], ctrl)
+    ctrl.preview = FakePreview()
+    ctrl.state = types.SimpleNamespace(preview_stale=False, mode="preview")
+    ctrl.search = types.SimpleNamespace(active=False)
+    ctrl._page_is_document = False
+    ctrl._page_has_mermaid = False
+    ctrl._dark = True
+    ctrl._style = None
+    ctrl._image_display = images.DISPLAY_PLACEHOLDER
+    ctrl._copy_buttons = True
+    ctrl._text_direction = namespace["direction"].AUTO
+    ctrl._ui_direction = namespace["direction"].LTR
+    ctrl._front_matter = None
+    ctrl._word_count = False
+    ctrl._base_dir = lambda: None
+    ctrl._page_language = lambda: None
+    ctrl._fetch_remote = lambda: False
+    ctrl._current_preview_scroll = lambda: 0.42
+    ctrl._note_preview_shown = lambda text: None
+    ctrl._note_render = lambda stats: None
+    ctrl._update_refresh_cue = lambda: None
+    text_holder = ["# Plain\n"]
+    ctrl._render_text = lambda: text_holder[0]
+
+    # 1. Initial plain load stays on strict CSP with Mermaid runtime absent.
+    ctrl._reload_preview()
+    assert len(ctrl.preview.loads) == 1
+    assert len(ctrl.preview.updates) == 0
+    assert ctrl._page_is_document is True
+    assert ctrl._page_has_mermaid is False
+    assert not renderer.page_has_mermaid(ctrl.preview.loads[-1][0])
+
+    # 2. Plain edit stays on in-place update_body.
+    text_holder[0] = "# Plain\n\nEdited paragraph.\n"
+    ctrl._refresh_body_now()
+    assert len(ctrl.preview.loads) == 1
+    assert len(ctrl.preview.updates) == 1
+
+    # 3. Adding the first Mermaid block triggers a full reload keeping scroll.
+    text_holder[0] = "# Plain\n\n```mermaid\ngraph TD\nA-->B\n```\n"
+    ctrl._refresh_body_now()
+    assert len(ctrl.preview.loads) == 2
+    assert len(ctrl.preview.updates) == 1
+    assert ctrl.preview.loads[-1][1] == 0.42
+    assert ctrl._page_has_mermaid is True
+    assert renderer.page_has_mermaid(ctrl.preview.loads[-1][0])
+    assert 'globalThis["mermaid"]' in ctrl.preview.loads[-1][0]
+
+    # 4. Editing or removing Mermaid afterwards stays on update_body.
+    text_holder[0] = "# Plain\n\n```mermaid\ngraph LR\nA-->C\n```\n"
+    ctrl._refresh_body_now()
+    assert len(ctrl.preview.loads) == 2
+    assert len(ctrl.preview.updates) == 2
+
+    text_holder[0] = "# Plain\n\nRemoved diagram.\n"
+    ctrl._refresh_body_now()
+    assert len(ctrl.preview.loads) == 2
+    assert len(ctrl.preview.updates) == 3
+    assert ctrl._page_has_mermaid is True
 
 
 def test_document_has_no_base_element():

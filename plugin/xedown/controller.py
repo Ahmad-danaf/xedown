@@ -118,6 +118,9 @@ class TabController:
         # errors.error_page carries no preview.js, so `window.xedown` does not
         # exist in it and the script silently does nothing.
         self._page_is_document = False
+        # True only when the loaded page includes mermaid.min.js and the
+        # Mermaid CSP (`style-src-attr`). A body swap cannot add either.
+        self._page_has_mermaid = False
         self._active = False
         self._dark = False
         self._style = None
@@ -1979,9 +1982,17 @@ class TabController:
         if page is not self._paper_page:
             return
         if kind == exporter.HTML:
-            page.read_highlighted_code(
-                lambda highlighted: self._write_html(text, destination, highlighted)
-            )
+
+            def after_highlight(highlighted):
+                if page is not self._paper_page:
+                    return
+                page.read_rendered_mermaid(
+                    lambda mermaid: self._write_html(
+                        text, destination, highlighted, mermaid
+                    )
+                )
+
+            page.read_highlighted_code(after_highlight)
             return
         temporary = (
             export.temporary_sibling(destination) if kind == exporter.PDF else None
@@ -2017,7 +2028,7 @@ class TabController:
             return
         self._finish_export(kind, destination, error)
 
-    def _write_html(self, text, destination, highlighted):
+    def _write_html(self, text, destination, highlighted, mermaid_blocks=None):
         if self._paper_page is None:
             return
         error = None
@@ -2027,6 +2038,7 @@ class TabController:
                 base_dir=self._base_dir(),
                 document_path=self._document_path(),
                 highlighted=highlighted,
+                mermaid_blocks=mermaid_blocks,
                 style=self._style,
                 text_direction=self._text_direction,
                 ui_direction=self._ui_direction,
@@ -2311,6 +2323,9 @@ class TabController:
                 error=exc, restore_scroll=self._current_preview_scroll()
             )
             return
+        if renderer.needs_mermaid_reload(fragment, self._page_has_mermaid):
+            self._reload_preview(restore_scroll=self._current_preview_scroll())
+            return
         self.preview.update_body(fragment, resolved)
         if self.state.mode is Mode.SPLIT and self._link.leads(splitview.SOURCE):
             # The body swap keeps the page's pixel offset, which drifts from
@@ -2370,6 +2385,9 @@ class TabController:
         # `render_document` never raises, so `error is None` stays true even
         # when it caught something and returned an error page itself.
         self._page_is_document = not errors.is_error_page(html)
+        self._page_has_mermaid = self._page_is_document and renderer.page_has_mermaid(
+            html
+        )
         if self._page_is_document:
             # Both guards earn their place: `text` is empty on the error
             # branch, and this also catches the page `render_document` turned

@@ -1370,9 +1370,9 @@ def test_the_page_may_load_a_local_image_but_cannot_send_anything_anywhere():
     """Why local file access in `img-src` is not an exfiltration channel.
 
     `default-src 'none'` denies every fetch the page could otherwise make,
-    `form-action 'none'` denies submission, and scripts run only by nonce --
-    so nothing in the page can read a loaded image back out or address a
-    network destination with it.
+    `form-action 'none'` denies submission, and scripts and styles run only
+    by nonce -- so nothing in the page can read a loaded image back out or
+    address a network destination with it.
     """
     policy = re.search(
         r'Content-Security-Policy" content="([^"]*)"', renderer.render_document("# hi")
@@ -1383,6 +1383,21 @@ def test_the_page_may_load_a_local_image_but_cannot_send_anything_anywhere():
     assert "connect-src" not in policy  # nothing widens it back out
     assert re.search(r"script-src 'nonce-[^']+'", policy)
     assert re.search(r"style-src 'nonce-[^']+'", policy)
+    assert "style-src-attr" not in policy
+    assert "unsafe-inline" not in policy
+    assert "unsafe-eval" not in policy
+
+
+def test_a_mermaid_page_only_loosens_style_attributes_not_style_elements():
+    page = renderer.render_document("```mermaid\ngraph TD\nA-->B\n```\n")
+    policy = re.search(r'Content-Security-Policy" content="([^"]*)"', page).group(1)
+    assert "default-src 'none'" in policy
+    assert "connect-src" not in policy
+    assert re.search(r"script-src 'nonce-[^']+'", policy)
+    assert re.search(r"style-src 'nonce-[^']+'", policy)
+    assert "style-src-attr 'unsafe-inline'" in policy
+    assert "style-src 'unsafe-inline'" not in policy
+    assert "unsafe-eval" not in policy
 
 
 def test_a_file_link_to_an_executable_is_never_opened_without_confirmation(tmp_path):

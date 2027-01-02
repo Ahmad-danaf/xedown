@@ -134,7 +134,29 @@ class PaperPage:
 
     def _deliver_ready(self):
         self._idle_id = None
-        self._on_ready(self)
+        if not self._window:
+            return False
+        deadline = getattr(self, "_mermaid_deadline", None)
+        if deadline is None:
+            deadline = GLib.get_monotonic_time() + 8 * 1000 * 1000
+            self._mermaid_deadline = deadline
+
+        def after_pending(pending):
+            if not self._window:
+                return
+            try:
+                count = int(pending) if pending is not None else 0
+            except (TypeError, ValueError):
+                count = 0
+            if count <= 0 or GLib.get_monotonic_time() >= deadline:
+                self._on_ready(self)
+            else:
+                self._idle_id = GLib.timeout_add(50, self._deliver_ready)
+
+        self._run_js_json(
+            "(function(){return (window.xedown&&window.xedown.mermaidPendingCount)?window.xedown.mermaidPendingCount():0;})()",
+            after_pending,
+        )
         return False
 
     def _on_load_failed(self, _view, _event, _uri, error):
@@ -158,13 +180,7 @@ class PaperPage:
             GLib.source_remove(self._timeout_id)
             self._timeout_id = None
 
-    def read_highlighted_code(self, callback):
-        """`callback(list_or_None)` with the page's highlighted code blocks."""
-        script = (
-            "window.xedown && window.xedown.highlightedCode"
-            " ? window.xedown.highlightedCode() : 'null'"
-        )
-
+    def _run_js_json(self, script, callback):
         def finish(view, result):
             try:
                 if hasattr(view, "evaluate_javascript_finish"):
@@ -172,7 +188,7 @@ class PaperPage:
                 else:
                     value = view.run_javascript_finish(result).get_js_value()
                 data = json.loads(value.to_string())
-            except (GLib.Error, ValueError, TypeError):
+            except (GLib.Error, ValueError, TypeError, AttributeError):
                 data = None
             callback(data)
 
@@ -180,6 +196,53 @@ class PaperPage:
             self.view.evaluate_javascript(script, -1, None, None, None, finish)
         else:
             self.view.run_javascript(script, None, finish)
+
+    def read_highlighted_code(self, callback):
+        """`callback(list_or_None)` with the page's highlighted code blocks."""
+        script = (
+            "window.xedown && window.xedown.highlightedCode"
+            " ? window.xedown.highlightedCode() : 'null'"
+        )
+        self._run_js_json(script, callback)
+
+    def read_rendered_mermaid(self, callback):
+        """`callback(list_or_None)` with rendered Mermaid blocks, in order."""
+        script = (
+            "(function(){"
+            " if(!window.xedown||!window.xedown.renderedMermaidBlocks) return 'null';"
+            " var out=window.xedown.renderedMermaidBlocks();"
+            " if(typeof out==='string') return out;"
+            " return JSON.stringify(out);"
+            "})()"
+        )
+
+        deadline = GLib.get_monotonic_time() + 5 * 1000 * 1000
+
+        def poll():
+            if self._settled and self._window is None:
+                callback(None)
+                return False
+
+            def after_pending(pending):
+                if self._window is None:
+                    callback(None)
+                    return
+                try:
+                    count = int(pending) if pending is not None else 0
+                except (TypeError, ValueError):
+                    count = 0
+                if count <= 0 or GLib.get_monotonic_time() >= deadline:
+                    self._run_js_json(script, callback)
+                else:
+                    GLib.timeout_add(50, poll)
+
+            self._run_js_json(
+                "(function(){return (window.xedown&&window.xedown.mermaidPendingCount)?window.xedown.mermaidPendingCount():0;})()",
+                after_pending,
+            )
+            return False
+
+        GLib.timeout_add(0, poll)
 
     def destroy(self):
         self._settled = True

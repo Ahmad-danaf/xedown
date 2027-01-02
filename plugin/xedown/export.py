@@ -20,7 +20,15 @@ import os
 import re
 import secrets
 
-from . import direction, imagelimits, sanitizer, stylesheets, themes, vendoring
+from . import (
+    direction,
+    imagelimits,
+    sanitizer,
+    stylesheets,
+    svgsanitizer,
+    themes,
+    vendoring,
+)
 
 # A file whose scripts are all refused, read by whichever browser opens it.
 # Images may be embedded (data:) or on the web (https:, which the document
@@ -291,12 +299,83 @@ def export_stylesheets(style=None):
     return light + "\n" + _SCREEN_CSS, "\n".join(dark), identifier
 
 
+def _mermaid_source_from_inner(inner):
+    text = _TAG.sub("", inner)
+    text = html.unescape(text)
+    text = text.removesuffix("\n")
+    return text
+
+
+_MERMAID_BLOCK = re.compile(
+    r'(<pre[^>]*>\s*<code(?P<attrs>[^>]*)class="(?P<class>[^"]*\blanguage-mermaid\b[^"]*)"[^>]*>)'
+    r"(?P<inner>.*?)"
+    r"(</code>\s*</pre>)",
+    re.DOTALL,
+)
+
+
+def _sanitize_mermaid_svg(svg):
+    """Accept a rendered Mermaid SVG for static export, or None.
+
+    This is a trusted-capture path (SVG produced by our bundled Mermaid in our
+    offscreen WebView), not arbitrary user-supplied SVG from Markdown. It is
+    still parsed structurally and rebuilt from explicit element, attribute,
+    and CSS URL allowlists in `svgsanitizer`.
+    """
+    return svgsanitizer.sanitize_svg(svg)
+
+
+def splice_rendered_mermaid(body_html, mermaid_blocks):
+    """Replace mermaid code blocks with rendered SVG when available.
+
+    `mermaid_blocks` is a list of dicts from preview.js: {source, svg, error}.
+    On mismatch or invalid capture, leaves the original mermaid code block.
+    """
+    if not isinstance(mermaid_blocks, list):
+        return body_html
+    matches = list(_MERMAID_BLOCK.finditer(body_html))
+    if len(matches) != len(mermaid_blocks):
+        return body_html
+    out = []
+    pos = 0
+    for match, item in zip(matches, mermaid_blocks):
+        if not isinstance(item, dict):
+            continue
+        source = item.get("source")
+        if not isinstance(source, str):
+            continue
+        if item.get("error"):
+            continue
+        original_source = _mermaid_source_from_inner(match.group("inner"))
+        if source.removesuffix("\n") != original_source:
+            continue
+        svg = _sanitize_mermaid_svg(item.get("svg"))
+        if not svg:
+            continue
+        out.append(body_html[pos : match.start()])
+        out.append('<figure class="xedown-mermaid xedown-mermaid-export">')
+        out.append('<div class="xedown-mermaid-render">')
+        out.append(svg)
+        out.append("</div>")
+        out.append(
+            '<details class="xedown-mermaid-source"><summary>Mermaid source</summary>'
+        )
+        out.append('<pre><code class="language-mermaid">')
+        out.append(html.escape(source))
+        out.append("</code></pre></details>")
+        out.append("</figure>")
+        pos = match.end()
+    out.append(body_html[pos:])
+    return "".join(out)
+
+
 def build_html(
     text,
     *,
     base_dir,
     document_path,
     highlighted,
+    mermaid_blocks=None,
     style=None,
     text_direction=direction.AUTO,
     ui_direction=direction.LTR,
@@ -313,6 +392,7 @@ def build_html(
     Image fallback setting, as for the preview and print.
 
     `highlighted` is what the export page's `highlightedCode()` returned.
+    `mermaid_blocks` is what the export page's `renderedMermaidBlocks()` returned.
     Raises on a failure the caller must report -- unlike the preview, an
     export that cannot be built must not quietly write an error page to the
     reader's disk.
@@ -330,6 +410,7 @@ def build_html(
         front_matter=front_matter,
     )
     body = splice_highlighted_code(body, highlighted)
+    body = splice_rendered_mermaid(body, mermaid_blocks)
     light, dark, identifier = export_stylesheets(style)
     return compose_html(
         body,

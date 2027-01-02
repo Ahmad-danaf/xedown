@@ -914,3 +914,87 @@ def test_wrapped_blocks_are_reported_to_the_host(preview_js):
     # reader's wrapped blocks across one.
     assert 'type: "wrap"' in preview_js
     assert "setWrapped: setWrapped" in preview_js
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="node not installed")
+@pytest.mark.parametrize(
+    "config_json, expected_theme",
+    [
+        ('{"dark": true}', "dark"),
+        ('{"dark": false}', "default"),
+        ("{}", "default"),
+        ('{"dark": "true"}', "default"),
+    ],
+)
+def test_mermaid_theme_follows_xedown_config_dark(config_json, expected_theme):
+    path = vendoring.RESOURCES_DIR / "preview.js"
+    harness = f"""
+const fs = require("fs");
+const vm = require("vm");
+const code = fs.readFileSync({str(path)!r}, "utf8");
+let seen = null;
+const root = {{
+  querySelectorAll() {{ return []; }},
+  querySelector() {{ return null; }},
+  addEventListener() {{}},
+  normalize() {{}}
+}};
+const sandbox = {{
+  console,
+  WeakMap,
+  window: {{
+    xedownConfig: {config_json},
+    addEventListener() {{}},
+    setTimeout() {{ return 0; }},
+    clearTimeout() {{}},
+    matchMedia() {{ return {{ matches: false }}; }},
+    scrollY: 0,
+    innerHeight: 600,
+    scrollTo() {{}}
+  }},
+  document: {{
+    readyState: "complete",
+    body: root,
+    documentElement: {{
+      scrollHeight: 600,
+      clientWidth: 800,
+      style: {{ setProperty() {{}} }}
+    }},
+    getElementById() {{ return root; }},
+    querySelectorAll() {{ return []; }},
+    addEventListener() {{}},
+    createElement() {{ return {{ setAttribute() {{}} }}; }}
+  }},
+  mermaid: {{
+    initialize(opts) {{ seen = opts; }}
+  }}
+}};
+vm.runInNewContext(code, sandbox, {{ filename: "preview.js" }});
+if (!seen) {{
+  console.error("mermaid.initialize was not called");
+  process.exit(1);
+}}
+console.log(JSON.stringify({{ theme: seen.theme, suppress: seen.suppressErrorRendering }}));
+"""
+    result = subprocess.run(
+        ["node", "-e", harness], capture_output=True, text=True, check=False
+    )
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.strip() == (f'{{"theme":"{expected_theme}","suppress":true}}')
+
+
+def test_a_diagram_is_exported_as_xml_and_without_links(preview_js):
+    # outerHTML writes `<br>` and `&nbsp;`, which svgsanitizer's XML parser
+    # refuses, and the diagram would silently be exported as its source.
+    assert "svg: svg ? exportableSvg(svg) : null" in preview_js
+    assert "new XMLSerializer().serializeToString(copy)" in preview_js
+    assert "svg.outerHTML" not in preview_js
+
+
+def test_a_drawing_is_never_searched(preview_js):
+    assert 'node.className === "xedown-mermaid-render"' in preview_js
+
+
+def test_a_failed_diagram_opens_its_source(preview_js):
+    body = preview_js.split("function showMermaidErrorInWrapper", 1)[1]
+    assert "folded.open = true" in body.split("\n  function ", 1)[0]

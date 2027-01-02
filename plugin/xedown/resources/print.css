@@ -139,4 +139,14 @@
 
   details > summary { list-style: none; }
   details > summary::-webkit-details-marker { display: none; }
+
+  /* A closed disclosure cannot be opened on paper, so beside a drawing it
+     is an empty box. A diagram that failed keeps its source, opened. */
+  .xedown-mermaid:not(.xedown-mermaid-error) > .xedown-mermaid-source {
+    display: none;
+  }
+
+  .xedown-mermaid-render {
+    break-inside: avoid;
+  }
 }

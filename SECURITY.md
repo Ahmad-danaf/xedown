@@ -62,6 +62,15 @@ image keeps its `https:` address in the file only when remote images are
 allowed for that document; whoever opens the file then loads it from its
 host, which xedown cannot govern once the file has left the editor.
 
+Mermaid diagrams are drawn by a bundled copy of Mermaid, in its `strict`
+security level, inside the same page. It is loaded only for a document that
+contains a `mermaid` block, and only such a page also allows inline `style`
+attributes (`style-src-attr 'unsafe-inline'`); scripts and `<style>` elements
+still need the page's nonce, and nothing can be fetched. A drawing put into an
+exported file is parsed and rebuilt from its own allowlist of elements,
+attributes and CSS (`svgsanitizer.py`), which admits no script, link or
+outside address; a drawing that does not pass is exported as its source.
+
 Contributors working on rendering, sanitization, links, or remote images
 should preserve the security boundaries described in
 [Markdown compatibility](docs/markdown-compatibility.md),
